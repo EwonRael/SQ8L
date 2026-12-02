@@ -81,14 +81,22 @@ struct PlatformUiWin::Impl {
     HFONT dialogFont = nullptr;
     DarkMenu darkMenu;
 
+    // The editor is letterboxed at its own aspect ratio inside the window, so the mapping
+    // from form coords includes the fitted-rect origin as well as the scale.
     double scale() const {
         RECT r;
         GetClientRect(hwnd, &r);
-        return (r.right - r.left) / static_cast<double>(kFormW);
+        const double W = r.right - r.left, H = r.bottom - r.top;
+        return std::min(W / static_cast<double>(kFormW), H / static_cast<double>(kFormH));
     }
     POINT screenOfForm(int x, int y) const {
-        const double s = scale();
-        POINT p{static_cast<LONG>(x * s), static_cast<LONG>(y * s)};
+        RECT r;
+        GetClientRect(hwnd, &r);
+        const double W = r.right - r.left, H = r.bottom - r.top;
+        const double s = std::min(W / static_cast<double>(kFormW), H / static_cast<double>(kFormH));
+        const double fx = (W - kFormW * s) / 2.0;
+        const double fy = (H - kFormH * s) / 2.0;
+        POINT p{static_cast<LONG>(fx + x * s), static_cast<LONG>(fy + y * s)};
         ClientToScreen(hwnd, &p);
         return p;
     }
@@ -326,8 +334,13 @@ void PlatformUiWin::beginNameEdit(int left, int top, int width, int height, cons
                                  OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH, "Arial");
         SendMessageA(I.edit, WM_SETFONT, reinterpret_cast<WPARAM>(I.editFont), TRUE);
     }
+    RECT r;
+    GetClientRect(I.hwnd, &r);
+    const double W = r.right - r.left, H = r.bottom - r.top;
+    const double fx = (W - kFormW * s) / 2.0;
+    const double fy = (H - kFormH * s) / 2.0;
     SetWindowTextA(I.edit, text.c_str());
-    MoveWindow(I.edit, static_cast<int>(left * s), static_cast<int>(top * s), static_cast<int>(width * s),
+    MoveWindow(I.edit, static_cast<int>(fx + left * s), static_cast<int>(fy + top * s), static_cast<int>(width * s),
                static_cast<int>(height * s), TRUE);
     ShowWindow(I.edit, SW_SHOW);
     SetFocus(I.edit);

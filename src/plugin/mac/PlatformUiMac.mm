@@ -180,11 +180,23 @@ struct PlatformUiMac::Impl {
     SQ8LPortV1NameField* nameField = nil;
     SQ8LPortV1NameDelegate* nameDelegate = nil;
 
-    double scale() const { return view.bounds.size.width / kFormW; }
+    // The editor is letterboxed at its own aspect ratio inside the view, so the mapping
+    // from form coords includes the fitted-rect origin as well as the scale.
+    double scale() const {
+        const NSSize b = view.bounds.size;
+        return std::min(b.width / kFormW, b.height / kFormH);
+    }
+    NSPoint fitOrigin() const {
+        const NSSize b = view.bounds.size;
+        const double s = scale();
+        return NSMakePoint((b.width - kFormW * s) / 2.0, (b.height - kFormH * s) / 2.0);
+    }
     // form point -> view point
     NSPoint toView(int x, int y) const {
         const double s = scale();
-        return view.isFlipped ? NSMakePoint(x * s, y * s) : NSMakePoint(x * s, view.bounds.size.height - y * s);
+        const NSPoint o = fitOrigin();
+        return view.isFlipped ? NSMakePoint(o.x + x * s, o.y + y * s)
+                              : NSMakePoint(o.x + x * s, view.bounds.size.height - o.y - y * s);
     }
     NSRect formRect(int l, int t, int w, int h) const {
         const double s = scale();
