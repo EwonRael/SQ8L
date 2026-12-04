@@ -8,7 +8,15 @@ AI is very good at reverse engineering and reimplementing software, so some folk
 
 THIS IS AN UNOFFICIAL PORT. It is not affiliated with Siegfried Kullmann or with Ensoniq. See the [Rights and credits](#rights-and-credits) section for more info.
 
-![Original, AI recreation, and deslopified (this version)](docs/images/sq8l-ui-comparison-100.png)
+<p align="center">
+  <img src="docs/images/sq8l-ui-comparison-100.png" alt="The original, AI recreation, and deslopified version cycling at 100%">
+</p>
+
+## A faithful one-to-one replacement
+
+This port was designed to be a plug-and-play drop-in replacement for the original. It uses all the same naming conventions and chunk format (i.e., save data) as the original plugin, so projects made in a DAW with the original can have this swapped in seamlessly.
+
+The original plugin binary was decompiled, and the port produced bit-identical audio to the original in our tests. There is no behavior (other than crashing under specific circumstances) that the original plugin does that this one doesn't recreate.
 
 ## Installation
 
@@ -45,12 +53,6 @@ library*).
 
 The manual of the original (`readme.txt` in the SQ8L 0.91b archive) applies unchanged.
 
-## A faithful one-to-one replacement
-
-This port was designed to be a plug-and-play drop-in replacement for the original. It uses all the same naming conventions and chunk format (i.e., save data) as the original plugin, so projects made in a DAW with the original can have this swapped in seamlessly.
-
-The original plugin binary was decompiled, and the port produced bit-identical audio to the original in our tests. There is no behavior (other than crashing under specific circumstances) that the original plugin does that this one doesn't recreate.
-
 ## Differences from the original
 
 Modernizing this plugin also means improving and expanding on the original. There are three broad categories of improvement:
@@ -75,29 +77,41 @@ Modern computers, like those with Apple's Retina displays, often have many more 
 
 To combat this, the reimplementation of the plugin recreated the user interface from scratch to allow for rescaling without losing quality. This recreation of the original user interface was done with AI, and the AI did a rather poor job of capturing the nuances and intent of the original design.
 
-![The FILTER button and the lines leading to it at 100%](docs/images/sq8l-filter-lines-100.png)
+<p align="center">
+  <img src="docs/images/sq8l-filter-lines-300.png" alt="The FILTER button and its signal lines in all three versions at 300%">
+</p>
 
 *The three lines leading to the FILTER button stop short of the button in the original, but in the AI recreation extend beyond it for some reason?*
 
-![The red seven-segment display at 300%](docs/images/sq8l-seven-segment-300.png)
+<p align="center">
+  <img src="docs/images/sq8l-seven-segment-300.png" alt="The red seven-segment display in all three versions at 300%">
+</p>
 
 *The diagonal tips of the seven-segment display have been approximated using pill-shaped lines that overlap in ways real seven-segment displays can't.*
 
-![The SQ8L logo at 300%](docs/images/sq8l-logo-300.png)
+<p align="center">
+  <img src="docs/images/sq8l-logo-300.png" alt="The SQ8L logo in all three versions at 300%">
+</p>
 
 *The diagonal cutout of the Q has been recreated using straight lines.*
 
 The original plugin was clearly designed by a human and included many beautiful nuances that gave it life. Many of these design decisions were so subtle that they were not the sort of thing you would consciously notice, but collectively they gave the plugin a refined feeling.
 
-![A knob turning up and down in the original plugin at 400%](docs/images/sq8l-original-knob-400.png)
+<p align="center">
+  <img src="docs/images/sq8l-knob-comparison-400.png" alt="The same knob turning in sync across all three versions at 400%">
+</p>
 
 *The original plugin had ridges on the knobs that were so tiny they were almost impossible to see. Can you see the gear-like ridges on the knob?*
 
 The AI recreation of the plugin misses a lot of the details of the original. It gives it a feeling of a cheap knock-off and does a disservice to the effort and care that went into the original. I have done my best to notice and correct these disparities.
 
-![The original, AI recreation, and deslopified version cycling at 300%](docs/images/sq8l-three-versions-300.png)
+<p align="center">
+  <img src="docs/images/sq8l-three-versions-300.png" alt="The original, AI recreation, and deslopified version cycling at 300%">
+</p>
 
-![Two copies of the original, then the AI recreation on the left and the deslopified version on the right, at 100%](docs/images/sq8l-side-by-side-100.png)
+<p align="center">
+  <img src="docs/images/sq8l-side-by-side-100.png" alt="Two copies of the original, then the AI recreation on the left and the deslopified version on the right, at 100%">
+</p>
 
 ## Other changes in this fork
 
