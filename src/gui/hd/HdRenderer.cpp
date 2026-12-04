@@ -452,19 +452,37 @@ Color bilinear(const std::vector<std::array<float, 3>>& img, int w, int h, float
                clampi(int(std::lround(v[2])), 0, 255));
 }
 
-// LED (LedGIF 14x14): a dark bezel lit from the lower right around a red lens.
+// Indicator LED in form coordinates, evaluated at the output pixel centers.
 void drawLed(Hd& hd, bool on, float ox, float oy, float S) {
-    const float cx = ox + 6.6f * S, cy = oy + 6.7f * S;
-    hd.disc(cx, cy, 5.7f * S, 1.f, [](float nx, float ny) {
-        return mix(rgb(14, 3, 7), rgb(126, 84, 112), clampf((nx + ny) * 0.8f - 0.3f, 0.f, 1.f));
+    const auto smooth = [](float t) {
+        t = clampf(t, 0.f, 1.f);
+        return t * t * (3.f - 2.f * t);
+    };
+    const auto disc = [&](float x, float y, float radius, float feather) {
+        return smooth(0.5f + (radius - std::hypot(x, y)) / feather);
+    };
+    const float edge = 1.f / S;
+
+    hd.rect(ox, oy, ox + 14.f * S, oy + 14.f * S, [&](int px, int py) {
+        const float x = (px + 0.5f - ox) / S, y = (py + 0.5f - oy) / S;
+        const float dx = x - 6.76f, dy = y - 6.84f;
+        const float bezel = disc(dx, dy, 5.75f, edge);
+        const float rimLight = smooth(0.383f + 0.066f * dx + 0.064f * dy);
+        const float recess = disc(x - 6.60f, y - 6.60f, 4.49f, edge);
+        const Color rim = mix(rgb(6, 4, 7), rgb(115, 107, 141), rimLight);
+        Color housing = mix(rim, rgb(9, 0, 0), recess);
+        // The lit lens casts red into the recess and across the rim.
+        if (on) housing = rgb(ch(housing, 16) + 30, ch(housing, 8), ch(housing, 0));
+        const Color base = mix(hd.b.pixel(px, py), housing, bezel);
+
+        const float lens = disc(x - 6.63f, y - 6.57f, 4.05f, edge);
+        const float brightness = smooth(1.18f - std::hypot(x - 6.70f, y - 6.55f) / 4.f);
+        Color glass = on ? mix(rgb(97, 0, 12), rgb(255, 0, 24), brightness)
+                         : mix(rgb(39, 0, 7), rgb(93, 0, 17), brightness);
+        const float reflection = disc(x - 5.58f, y - 5.45f, 0.62f, edge);
+        glass = mix(glass, on ? rgb(255, 123, 146) : rgb(200, 123, 138), reflection);
+        return mix(base, glass, lens);
     });
-    hd.disc(cx, cy, 4.3f * S, 1.f, [on](float nx, float ny) {
-        const float d = std::hypot(nx, ny);
-        return on ? mix(rgb(255, 3, 44), rgb(128, 0, 16), clampf((d - 0.55f) / 0.45f, 0.f, 1.f))
-                  : mix(rgb(84, 0, 15), rgb(40, 0, 6), clampf((d - 0.3f) / 0.7f, 0.f, 1.f));
-    });
-    hd.disc(cx - 1.5f * S, cy - 1.5f * S, 0.9f * S, 0.9f * S,  // the reflection
-            [on](float, float) { return on ? rgb(255, 196, 206) : rgb(196, 112, 128); }, on ? 0.55f : 0.75f);
 }
 
 // GraphButton's hover frame: 1 form pixel around the control (the page arrows).
@@ -507,6 +525,8 @@ struct ButtonModel {
 };
 
 constexpr float kButtonGrain = 0.5f;
+// The blur reaches two form pixels. Keep one neutral pixel for linear sampling.
+constexpr int kButtonShadowPad = 3;
 
 int luma(Color c) { return (ch(c, 16) * 3 + ch(c, 8) * 6 + ch(c, 0)) / 10; }
 bool isWhite(Color c) { return ch(c, 16) > 225 && ch(c, 8) > 225 && ch(c, 0) > 225; }
@@ -623,13 +643,23 @@ ButtonModel modelButton(const ImageView& f) {
     // the shadow around the button, as a darkening of what is under it (inside the border:
     // as dark as next to it, so that smooth sampling does not lighten the edge)
     const Color bg = f.at(0, 0);
-    m.shade.assign(size_t(f.width * f.height), {1.f, 1.f, 1.f});
+    const int shadeWidth = f.width + 2 * kButtonShadowPad;
+    const int shadeHeight = f.height + 2 * kButtonShadowPad;
+    m.shade.assign(size_t(shadeWidth * shadeHeight), {1.f, 1.f, 1.f});
     for (int y = 0; y < f.height; y++)
         for (int x = 0; x < f.width; x++) {
             const bool inside = x >= x0 && x <= x1 && y >= y0 && y <= y1;
             const Color c = inside ? f.at(clampi(x, 0, f.width - 1), y1 + 1 < f.height ? y1 + 1 : y1) : f.at(x, y);
-            m.shade[size_t(y * f.width + x)] = ratioOf(c, bg);
+            m.shade[size_t((y + kButtonShadowPad) * shadeWidth + x + kButtonShadowPad)] = ratioOf(c, bg);
         }
+    // Soften the shadow in the cached 1x mask, keeping the bevel and face crisp.
+    constexpr float shadowSigma = 0.65f;
+    std::vector<float> channel(m.shade.size());
+    for (size_t c = 0; c < 3; c++) {
+        for (size_t i = 0; i < channel.size(); i++) channel[i] = m.shade[i][c];
+        blurMask(channel, shadeWidth, shadeHeight, shadowSigma);
+        for (size_t i = 0; i < channel.size(); i++) m.shade[i][c] = channel[i];
+    }
     m.ok = true;
     return m;
 }
@@ -643,39 +673,21 @@ const ButtonModel& buttonModel(const ImageView& f) {
     return it->second;
 }
 
-// Sharp sampling of a profile at p (its pixels): the two entries to mix (i0, i1) and the
-// weight of i1. 1-pixel features stay crisp at any scale.
-float sharpAt(float p, float S, int n, int& i0, int& i1) {
-    const int i = int(std::floor(p));
-    i0 = clampi(i, 0, n - 1), i1 = clampi(i + 1, 0, n - 1);
-    return clampf((p - i - 0.5f) * S + 0.5f, 0.f, 1.f);
-}
-
-// Sampled sharply in both directions: a pixel stays flat, the step to the next takes one of the
-// window's.
-std::array<float, 3> sampleSharp(const std::vector<std::array<float, 3>>& img, int w, int h, float x, float y,
-                                 float S) {
-    int x0, x1, y0, y1;
-    const float tx = sharpAt(x - 0.5f, S, w, x0, x1), ty = sharpAt(y - 0.5f, S, h, y0, y1);
-    auto at = [&](int xx, int yy) { return img[size_t(yy) * size_t(w) + size_t(xx)]; };
-    const auto &a = at(x0, y0), &b = at(x1, y0), &c = at(x0, y1), &d = at(x1, y1);
-    std::array<float, 3> v{};
-    for (size_t i = 0; i < 3; i++) v[i] = (a[i] * (1 - tx) + b[i] * tx) * (1 - ty) + (c[i] * (1 - tx) + d[i] * tx) * ty;
-    return v;
-}
-
 void drawButton(Hd& hd, const ImageView& f, float ox, float oy, float S, Color hoverFrame) {
     const ButtonModel& m = buttonModel(f);
     if (m.ok) {
         // the shadow, then the border and the body over it
-        const Rect area = Rect{int(std::lround(ox)), int(std::lround(oy)), int(std::lround(ox + f.width * S)),
-                               int(std::lround(oy + f.height * S))}
+        const int shadeWidth = f.width + 2 * kButtonShadowPad;
+        const int shadeHeight = f.height + 2 * kButtonShadowPad;
+        const float shadowX = ox - kButtonShadowPad * S, shadowY = oy - kButtonShadowPad * S;
+        const Rect area = Rect{int(std::floor(shadowX)), int(std::floor(shadowY)),
+                               int(std::ceil(shadowX + shadeWidth * S)), int(std::ceil(shadowY + shadeHeight * S))}
                               .intersect(hd.clip);
         for (int Y = area.top; Y < area.bottom; Y++) {
             Color* out = hd.b.row(Y);
             for (int X = area.left; X < area.right; X++)
-                out[X] = times(out[X],
-                               sampleSharp(m.shade, f.width, f.height, (X + 0.5f - ox) / S, (Y + 0.5f - oy) / S, S));
+                out[X] = times(out[X], sample(m.shade, shadeWidth, shadeHeight,
+                                             (X + 0.5f - shadowX) / S, (Y + 0.5f - shadowY) / S));
         }
         // On whole window pixels, leaving only the round corners anti-aliased.
         const float X0 = float(std::lround(ox + m.x0 * S)), Y0 = float(std::lround(oy + m.y0 * S));
@@ -879,6 +891,19 @@ KnobModel makeKnobModel(const Sprite& sprite) {
     for (auto& q : m.around)
         q = {q[0] / std::max(1.f, float(ch(bg, 16))), q[1] / std::max(1.f, float(ch(bg, 8))),
              q[2] / std::max(1.f, float(ch(bg, 0)))};
+    // Replace the old circular rim with the shadow just outside it. Bake this
+    // into the shared 1x image so the rotating grooves expose only the shadow.
+    constexpr float shadowEdge = KnobModel::kBody + 1.5f;
+    const auto originalShadow = m.around;
+    for (int y = 0; y < m.h; y++)
+        for (int x = 0; x < m.w; x++) {
+            const float dx = x + 0.5f - KnobModel::kCx, dy = y + 0.5f - KnobModel::kCy;
+            const float r = std::hypot(dx, dy);
+            if (r <= 0.f || r >= shadowEdge) continue;
+            const float k = shadowEdge / r;
+            m.around[size_t(y * m.w + x)] =
+                sample(originalShadow, m.w, m.h, KnobModel::kCx + dx * k, KnobModel::kCy + dy * k);
+        }
     m.angle.assign(size_t(sprite.count()), 0.f);
     long p[3] = {}, pn = 0;
     for (int f = 0; f < sprite.count(); f++) {
@@ -913,12 +938,23 @@ void drawKnob(Hd& hd, const KnobModel& m, int frame, float ox, float oy, float S
         Rect{int(std::lround(ox)), int(std::lround(oy)), int(std::lround(ox + m.w * S)), int(std::lround(oy + m.h * S))}
             .intersect(hd.clip);
     const float R = KnobModel::kBody, inner = R - 1.2f;
+    const float pointerAngle = frame >= 0 && frame < int(m.angle.size()) ? m.angle[size_t(frame)] : 0.f;
+    constexpr float grooveDepth = 0.5f;  // form pixels
+    constexpr float ridgeStep = 2.f * kPi / 10.f;
     for (int Y = area.top; Y < area.bottom; Y++) {
         Color* out = hd.b.row(Y);
         for (int X = area.left; X < area.right; X++) {
             const float sx = (X + 0.5f - ox) / S, sy = (Y + 0.5f - oy) / S;
             const float dx = sx - KnobModel::kCx, dy = sy - KnobModel::kCy, r = std::hypot(dx, dy);
-            const float a = clampf((R - r) * S + 0.5f, 0.f, 1.f);  // body coverage
+            float radius = R;
+            if (r >= R - grooveDepth - 0.5f / S && r <= R + 0.5f / S) {
+                // The broad crest is centered under the pointer, with rounded shoulders
+                // between it and the groove. Illumination stays fixed as the knob turns.
+                const float offset = std::fabs(std::remainder(std::atan2(dx, -dy) - pointerAngle, ridgeStep));
+                const float crest = clampf((0.44f - offset / ridgeStep) / 0.24f, 0.f, 1.f);
+                radius -= grooveDepth * (1.f - crest * crest * (3.f - 2.f * crest));
+            }
+            const float a = clampf((radius - r) * S + 0.5f, 0.f, 1.f);
             Color c = a < 1 ? times(out[X], sample(m.around, m.w, m.h, sx, sy)) : 0;
             if (a > 0) {  // body shading, sampled inside its anti-aliased edge
                 const float k = r > inner ? inner / r : 1.f;
@@ -934,8 +970,7 @@ void drawKnob(Hd& hd, const KnobModel& m, int frame, float ox, float oy, float S
         hd.capsule(cx + sx * 15.9f * S, cy + sy * 15.9f * S, cx + sx * 18.8f * S, cy + sy * 18.8f * S, 0.62f * S, 1.f,
                    m.tick, opacity);
     }
-    const float t = frame >= 0 && frame < int(m.angle.size()) ? m.angle[size_t(frame)] : 0.f;
-    const float sx = std::sin(t), sy = -std::cos(t);
+    const float sx = std::sin(pointerAngle), sy = -std::cos(pointerAngle);
     hd.capsule(cx + sx * 0.8f * S, cy + sy * 0.8f * S, cx + sx * 11.9f * S, cy + sy * 11.9f * S, 0.75f * S, 1.f,
                m.pointer, opacity);
 }
@@ -1074,8 +1109,11 @@ void HdRenderer::capture(const EditorView& v) {
         const Color frame = b->frameWidth() > 0 && b->hover() ? b->frameColor() : kNoFrame;
         if (g->name() == "scrButtGif")
             add(r, [=](Hd& hd, float S) { drawScrollArrow(hd, f, r.left * S, r.top * S, S, frame); });
-        else
-            add(r, [=](Hd& hd, float S) { drawButton(hd, f, r.left * S, r.top * S, S, frame); });
+        else {
+            const Rect withShadow{r.left - kButtonShadowPad, r.top - kButtonShadowPad,
+                                  r.right + kButtonShadowPad, r.bottom + kButtonShadowPad};
+            add(withShadow, [=](Hd& hd, float S) { drawButton(hd, f, r.left * S, r.top * S, S, frame); });
+        }
     }
     // The displays: one item per display rather than per character cell, so the glow is not
     // clipped at the cell edges (it used to be cut off at the top and right), and so the
