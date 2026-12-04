@@ -20,10 +20,9 @@ The original plugin binary was decompiled, and the port produced bit-identical a
 
 ## Installation
 
-Download the archive for your system from the
-[Releases](../../releases) page. The numbered releases have been tried by hand; the
-*nightly* pre-release is rebuilt from `main` after every merged pull request, once it has
-passed the same automatic checks.
+Download and unpack the prebuilt archive for your system from the
+[Releases](../../releases) page. Copy the plug-in format your 64-bit DAW supports,
+then restart the DAW and rescan its plug-ins.
 
 **macOS** (10.15 or later, universal): copy `SQ8L.component` to
 `~/Library/Audio/Plug-Ins/Components`, `SQ8L.vst3` to `~/Library/Audio/Plug-Ins/VST3`,
@@ -39,10 +38,14 @@ xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/SQ8L.componen
 `SQ8L.vst3` to `C:\Program Files\Common Files\VST3`, `SQ8L.clap` to
 `C:\Program Files\Common Files\CLAP`. If the old 32-bit `SQ8L.dll` is in the same folder,
 keep a copy of it first: the files have the same name.
+The Windows build needs no separate compiler or runtime installer.
 
 **Linux** (x86-64 or ARM64, X11 or XWayland): unpack `SQ8L-Linux-x64.tar.gz` (or `-arm64`)
 and copy `SQ8L.so` (VST2) to `~/.vst`, `SQ8L.vst3` to `~/.vst3`, `SQ8L.clap` to `~/.clap`
-and `SQ8L.lv2` to `~/.lv2`. Banks A and B and the options are kept in `~/.config/SQ8L`.
+and `SQ8L.lv2` to `~/.lv2`. Copy bundle directories whole and remove old copies
+before replacing them. The builds target Ubuntu 24.04 and compatible distributions.
+On a minimal Debian or Ubuntu installation, check for the X11 and OpenGL runtime
+packages `libx11-6 libxext6 libxcursor1 libxrandr2 libgl1` and `xwayland` if you use Wayland.
 
 The user library (banks A and B) and the options are stored in
 `~/Library/Application Support/SQ8L` (macOS), `%APPDATA%\SQ8L` (Windows) or `~/.config/SQ8L`
