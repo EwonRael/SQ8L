@@ -1,161 +1,14 @@
 # SQ8L 64-bit port, deslopified
 
-A faithful 64-bit port of **SQ8L 0.91b**, the free Ensoniq SQ-80 emulation by
-**Siegfried Kullmann** (2006–2008), for modern macOS (Apple Silicon and Intel), Windows x64
-and Linux (x86-64 and ARM64), as **VST2, VST3, Audio Unit (macOS), CLAP and LV2 (Linux)**.
+This is a fork of the [AI-driven 64-bit port of the SQ8L plugin](https://github.com/sq8l-revival/SQ8L). The main difference between this fork and its source is that the UI has been redrawn by a human person instead of AI, but there are also some quality-of-life improvements as well.
 
-SQ8L was a 32-bit Windows-only VST written in Delphi. Its source code was never released,
-and the plugin could no longer run in today's 64-bit hosts. This project rebuilds it from the
-original binary so that it can keep being played.
+SQ8L is an amazing (and free!) software synth VST designed by [Siegfried Kullmann](https://www.kvraudio.com/product/sq8l-sq8x-by-siegfried-kullmann). It was first released around 20 years ago and has not seen any updates since around 2008. It's so old that it's very difficult to get running on modern computers.
 
-> **Unofficial project.** Not affiliated with Siegfried Kullmann, with Ensoniq or with its
-> successors. See [Rights and credits](#rights-and-credits).
+AI is very good at reverse engineering and reimplementing software, so some folks have gone ahead and [recreated the plugin using AI to work on modern systems](https://github.com/sq8l-revival/SQ8L). The visual design of the plugin includes a lot of the telltale signs of AI-driven design. This fork keeps the same sound engine and replaces the AI visual design with human-made visual design.
 
-![The original editor (left, rendered from the original code) and the port (right)](docs/images/gui_original_vs_port.png)
+THIS IS AN UNOFFICIAL PORT. It is not affiliated with Siegfried Kullmann or with Ensoniq. See the [Rights and credits](#rights-and-credits) section for more info.
 
-## How faithful is it?
-
-The port was not written "by ear": every part was translated from the original machine
-code and verified against the original plugin running inside an x86 emulator.
-
-- **Sound: bit-exact.** The complete engine produces exactly the same samples as the
-  original: 1176 test renders (all 168 factory programs × 7 MIDI scenarios: chords,
-  legato, controllers, aftertouch, sustain, voice stealing, random sequences), 120.8 million
-  samples per channel, zero differences. Each DSP module (DOC 5503 oscillators, filter,
-  LFOs, envelopes, amplifier, voice management) was also verified call by call on real
-  captured states — tens of millions of calls in total.
-- **Editor: the original's, then improved.** The window was ported from the original's own
-  artwork and drawing logic, and is free to improve on it: sharp at any size, faded unused
-  knobs, a tidier OPTIONS menu.
-- **Compatibility.** Same VST2 unique ID (`SQ8L`), same 512 programs and the same chunk
-  format as the original: projects saved with the original plugin load with their sound.
-  Library files (`.8XL`), bank files and SQ-80/ESQ-1 SysEx are read and written exactly
-  like the original.
-
-### Differences from the original
-
-[Differences from the original](docs/DIFFERENCES_FROM_THE_ORIGINAL.md)
-
-- Popup menus, message boxes, file pickers and the WRITE / MIDI-port dialogs use the
-  operating system's native controls: on macOS they look like macOS. On Linux they are drawn
-  inside the plug-in window (the file picker is the desktop's, or a simple built-in one).
-- **The mouse on a knob:** turning one hides the cursor until the button comes up and holds
-  it where the turn began, so the pointer never runs into the edge of the screen and stops
-  the turn — you can keep dragging as long as you like — and it reappears exactly where it
-  was. The original's OPTIONS → *Mouse position is restored after... → Knob turning* became
-  *Mouse → Hide cursor when editing*, on by default and shared with the original's
-  `restMouseKnob` setting.
-- A few small additions to the editor: a right click on a knob opens the list of its values
-  (the original has that on a double click; on the knob that gesture now sets the parameter
-  back to its initialized value instead, and a double click on the parameter's field in the
-  display still opens the list), a knob the display page has
-  no parameter for is drawn half faded instead of looking like every other knob, a left click
-  on the program number opens the program list (the original needs a right or double click),
-  the **VOICES** parameter on the EMU page (see below), and these OPTIONS items: *Output gain*
-  (see below), *Polyphony* (see below), *Down arrow -> next program* (the original's hidden
-  `swapProgUpDn` setting), *Ask before loading banks/libraries* (on by default, like the
-  original), *Support MIDI Program Change* (see below), *Keyboard* (see below), *MTS-ESP*
-  (see below) and *Zoom*
-  (see below). OPTIONS is also regrouped: *Output
-  gain* leads, then *Polyphony*, and the original's mouse-restore submenu and its separate
-  *Right click on display -> scroll page* item are now one *Mouse* submenu.
-- **The keyboard:** OPTIONS → *Keyboard → Enable keyboard control* (off by default) lets the
-  editor be driven from the keys. The parameter under the focus — marked with a rectangle
-  around its knob, and the one the display underlines — takes **Up/Down** (one step),
-  **Page Up/Page Down** (ten), **Home/End** (its ends) and **Del** (what INIT would give it);
-  **Tab** and **Shift+Tab** move between the knobs the page uses. **Alt+1/2/3**, **Alt+F**,
-  **Alt+A**, **Alt+X** and **Alt+U** are the page buttons they stand for, pressed again to
-  cycle that page's views as clicking the button does, **Alt+V** cycles the views on its own,
-  and **Alt+L**, **Alt+E** and **Alt+M** walk the LFO, envelope and matrix pages. **Ctrl**
-  (**Cmd** on macOS) with the left and right arrows steps through the programs, and with up and
-  down through the banks; both wrap round, as the on-screen UP/DOWN arrows now do too. The other
-  system's command key is left alone — Ctrl+arrows stay Mission Control's on macOS, and
-  Windows keeps Win+arrows for snapping. The whole list is in OPTIONS → *Keyboard → Show key
-  bindings...*.
-  Anything else is left to the host, so its own shortcuts keep working — though *which* keys
-  reach a plugin at all is the host's decision, and REAPER for one keeps those bound to its own
-  actions unless *Send all keyboard input to plug-in* is on for the instance. A click anywhere
-  in the editor takes the keyboard back. *Keyboard → Page memory* (on) remembers where each
-  instance was left — its page, view and parameter — in the project, so it opens there again.
-  The four LFOs share one view and the four envelopes another, by mouse as well as by key:
-  moving to the next LFO keeps the view you were reading.
-- **Window size:** the editor can be enlarged from 100% to 300% with OPTIONS → *Zoom* (or
-  the window's corner, where the host allows it). It is drawn at the window's resolution
-  rather than enlarged: the panel (labels, signal lines, frames, logo) as vector shapes
-  measured from the original's picture, the knobs, buttons, LEDs and both displays from
-  their state. The size is global (saved in `SQ8L.ini`).
-- **MTS-ESP:** OPTIONS → *MTS-ESP* → *Enable* makes the plug-in follow an MTS-ESP master's
-  tuning, for microtuning and dynamic scales (off by default; the master's scale name then
-  appears in the top bar). Each voice is retuned by its own resampling clock rather than by the
-  SQ-80's pitch table, which is quantized to about 3 cents: the tuning is exact to a millionth
-  of a cent while the oscillators, their relative detune and the sound itself are untouched.
-  By default only the master's deviation from equal temperament is applied, so the SQ-80's own
-  per-key pitch offsets (−1.5 to +0.5 cents, part of how it sounds) are preserved; *Correct
-  SQ-80 per-key pitch offsets* tunes to the master's frequencies exactly instead. Pitch bend
-  and glide keep the original's stepping either way. Both switches belong to the instance:
-  they are saved with it in your project, not globally, so two instances can differ and a
-  project recalls what it was set to.
-- **DAW automation:** choose a parameter such as **Filter Cutoff**, **Osc 1 Level**, or
-  **Amp Pan** in the DAW's automation list. In Touch or Write mode, dragging its control
-  in SQ8L records the edit. Envelopes, LFOs, modulation depths and glide also have lanes.
-  Values use the synth's native steps. In tempo-sync mode, the same rate and time lanes
-  select note divisions. A preset change loads its own values, and active lanes can then
-  change them during playback. Automation playback updates at audio-block boundaries.
-- **Program changes:** the original ignores them; OPTIONS → *Support MIDI Program Change*
-  makes a program change select a sound. A program change picks that program number, and CC0
-  (bank select) picks the bank A-D for the program changes that follow — until a CC0 arrives,
-  a program change loads from whichever bank the editor is showing, and a CC0 naming a bank
-  that does not exist makes the program change be ignored rather than snap to bank D. Both are
-  received on any MIDI channel, like notes. The switch belongs to the instance and is saved
-  with it in your project: a new instance responds, while a project saved by the original or
-  by an earlier version of this port keeps ignoring program changes, so nothing you already
-  have changes sound. Note that a program change replaces the edit buffer, so unsaved edits
-  to the current sound are lost — the same as picking another program in the editor, which can
-  at least ask first. The SQ-80 had no bank select at all: its 120 sounds were one flat range
-  of program numbers (1-40 internal, 41-80 and 81-120 the two cartridge banks), which does not
-  reach 512.
-- **Output gain:** most soundbanks were written far louder than a modern project wants, so
-  OPTIONS → *Output gain* cuts the instance's output by 6, 12, 18 or 24 dB (no cut by
-  default). Each step is a halving, which only shifts the exponent of every sample: the sound
-  is the same, quieter, with nothing added and no precision lost. The cut belongs to the
-  instance and is saved with it in your project, so two instances can differ and a project
-  recalls what it was set to; the value you last picked is also remembered globally (in
-  `SQ8L.ini`) as the cut a newly created instance starts at. A project always wins over that:
-  loading one that was saved with no cut puts the instance at 0 dB.
-- **Tempo sync:** every LFO page has a FREE/SYNC switch beside FREQ (RESET and HUMAN are
-  labelled RST and HUM now, to make room). With SYNC, FREQ is a note value at the host's
-  tempo, from 16 bars (`16X`, X for bars) down to a 1/64 triplet, with dotted (`D`) and
-  triplet (`T`) values; frequency modulation steps through the note values, and HUMAN has no
-  effect (its knob is faded). With RST=OFF a synced LFO also follows the song position, so
-  every voice is in step with the bars; with the transport stopped it keeps running at the
-  host's tempo. The envelopes have the same switch on their second page, in place of MODE-:
-  with SYNC, T1-T4 are note values, shortest first (0 = `64T` up to 35 = `16X`, T4 keeping its
-  `R`), and TK and T1V (in T1 mode) have no effect (their knobs are faded). Both switches are
-  stored in the program, and every program made before them is FREE.
-- **Polyphony:** 8 voices like the SQ-80 by default, 1 to 64 with the **VOICES** parameter on
-  the EMU page, right below VSTEAL. It belongs to the sound, so it is stored in the program
-  and travels with it: into banks and libraries, and into the project your host saves. Every
-  program that does not have it — anything made by the original SQ8L, any `.8XL` or bank
-  file, any imported SysEx dump — plays with the SQ-80's 8 voices, exactly as it always did,
-  and the original can still load a bank the port saved. OPTIONS → *Polyphony* overrides the
-  parameter for one instance (*Set by program* by default) and is saved with that instance in
-  your project, not globally. Changing the voices never interrupts anything: the notes that
-  are playing keep playing, and soft voice stealing gets as many slots to fade out in as there
-  are voices. With 8 voices the sound is bit-exact; with more, a performance changes only
-  where the original would have stolen a voice. The output is not rescaled, so many voices
-  sounding together are louder: use *Output gain* above if needed.
-- Text (status bar, program name) uses Liberation Sans, a free font metrically compatible
-  with Arial. At 100% the upright regular text comes from the hinted 11 px bitmap face
-  (generated from the legacy 1.07.5 outlines), cropped to ink with a uniform one-pixel gap
-  between letters; that reproduces the original's solid GDI pixels without the uneven side
-  bearings. Larger sizes and italic text use the anti-aliased outline font.
-- SEND/REQ to a hardware SQ-80/ESQ-1 over MIDI ports are not connected yet (SysEx import and
-  export through files work).
-- Two original bugs could not be reproduced and were made safe: an integer division by zero
-  in the envelope SHAPE code for a few rare level/velocity combinations (the original
-  crashed), and an uninitialised byte read in the "AM bug" emulation when oscillator 2 is
-  edited while a note plays (the port uses the intended value).
-- As in the original, sample rates below 44.1 kHz are not supported.
+![Original, AI recreation, and deslopified (this version)](docs/images/sq8l-ui-comparison-100.png)
 
 ## Installation
 
@@ -191,6 +44,65 @@ existing library, copy your old `SQ8L_backup.dat` there (or load it with *FILE �
 library*).
 
 The manual of the original (`readme.txt` in the SQ8L 0.91b archive) applies unchanged.
+
+## A faithful one-to-one replacement
+
+This port was designed to be a plug-and-play drop-in replacement for the original. It uses all the same naming conventions and chunk format (i.e., save data) as the original plugin, so projects made in a DAW with the original can have this swapped in seamlessly.
+
+The original plugin binary was decompiled, and the port produced bit-identical audio to the original in our tests. There is no behavior (other than crashing under specific circumstances) that the original plugin does that this one doesn't recreate.
+
+## Differences from the original
+
+Modernizing this plugin also means improving and expanding on the original. There are three broad categories of improvement:
+
+1. Fixing problems or annoyances of the original plugin.
+
+   This is stuff like fixing a division-by-zero bug in the envelope code that caused crashes, or improving the way knob turning works with the mouse.
+
+2. Adding in new features.
+
+   This includes things like MTS-ESP (an alternative tuning system) support or adding tempo sync options to LFOs.
+
+3. Modernizing for today's computers.
+
+   This includes releasing the software as a 64-bit plugin that can run natively on Windows, Mac, and Linux, and **allowing for scaling of the plugin to work on HiDPI displays**.
+
+See [Differences from the original](docs/DIFFERENCES_FROM_THE_ORIGINAL.md) for a more complete list of changes.
+
+## Why it needed deslopping
+
+Modern computers, like those with Apple's Retina displays, often have many more pixels than computers from 20 years ago. Because the original plugin wasn't designed with modern systems in mind, the plugin would either look small or blurry on a high-DPI display. Not good.
+
+To combat this, the reimplementation of the plugin recreated the user interface from scratch to allow for rescaling without losing quality. This recreation of the original user interface was done with AI, and the AI did a rather poor job of capturing the nuances and intent of the original design.
+
+![The FILTER button and the lines leading to it at 100%](docs/images/sq8l-filter-lines-100.png)
+
+*The three lines leading to the FILTER button stop short of the button in the original, but in the AI recreation extend beyond it for some reason?*
+
+![The red seven-segment display at 300%](docs/images/sq8l-seven-segment-300.png)
+
+*The diagonal tips of the seven-segment display have been approximated using pill-shaped lines that overlap in ways real seven-segment displays can't.*
+
+![The SQ8L logo at 300%](docs/images/sq8l-logo-300.png)
+
+*The diagonal cutout of the Q has been recreated using straight lines.*
+
+The original plugin was clearly designed by a human and included many beautiful nuances that gave it life. Many of these design decisions were so subtle that they were not the sort of thing you would consciously notice, but collectively they gave the plugin a refined feeling.
+
+![A knob turning up and down in the original plugin at 400%](docs/images/sq8l-original-knob-400.png)
+
+*The original plugin had ridges on the knobs that were so tiny they were almost impossible to see. Can you see the gear-like ridges on the knob?*
+
+The AI recreation of the plugin misses a lot of the details of the original. It gives it a feeling of a cheap knock-off and does a disservice to the effort and care that went into the original. I have done my best to notice and correct these disparities.
+
+![The original, AI recreation, and deslopified version cycling at 300%](docs/images/sq8l-three-versions-300.png)
+
+![Two copies of the original, then the AI recreation on the left and the deslopified version on the right, at 100%](docs/images/sq8l-side-by-side-100.png)
+
+## Other changes in this fork
+
+- Fixed a scaling issue on some Linux systems
+- Added DAW-automatable controls
 
 ## Building from source
 
