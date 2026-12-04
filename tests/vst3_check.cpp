@@ -8,6 +8,7 @@
 //
 // The user data directory is pointed at a temporary path first: with no SQ8L_backup.dat there the
 // plug-in's library is the one a fresh install has, which is what a plain SoundLibrary is too.
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -454,6 +455,8 @@ int main(int argc, char** argv) {
     {
         v3_param_id programId = 0;
         int32_t steps = 0;
+        v3_param_id cutoffId = 0;
+        bool cutoffFound = false;
         v3_edit_controller** controller = nullptr;
         if (v3_cpp_obj_query_interface(component, v3_edit_controller_iid, &controller) == V3_OK
             && controller != nullptr) {
@@ -461,10 +464,15 @@ int main(int argc, char** argv) {
             for (int32_t i = 0, n = ec.get_parameter_count(controller); i < n; ++i) {
                 v3_param_info info = {};
                 if (ec.get_parameter_info(controller, i, &info) != V3_OK) continue;
-                if ((info.flags & V3_PARAM_PROGRAM_CHANGE) == 0) continue;
-                programId = info.param_id;
-                steps = info.step_count;
-                break;
+                if (info.flags & V3_PARAM_PROGRAM_CHANGE) {
+                    programId = info.param_id;
+                    steps = info.step_count;
+                }
+                if (fromUtf16(info.title) == "Filter Cutoff") {
+                    cutoffId = info.param_id;
+                    cutoffFound = (info.flags & V3_PARAM_CAN_AUTOMATE) &&
+                                  !(info.flags & V3_PARAM_IS_HIDDEN) && info.step_count == 127;
+                }
             }
             v3_cpp_obj_unref(controller);
         }
@@ -480,6 +488,18 @@ int main(int argc, char** argv) {
         check(moving.runBlock(programId, 7 * toNormalized, steps) == 7,
               "a program change moves the host's own program selector");
         check(programOf(moving.save()) == 7, "and the state names the program the engine is on");
+        check(cutoffFound, "Filter Cutoff is visible, automatable and has 128 steps");
+        if (cutoffFound) {
+            const auto cutoff = [&] {
+                return v3_cpp_obj(moving.controller)->get_parameter_normalised(moving.controller, cutoffId);
+            };
+            moving.runBlock(cutoffId, 1.0, 127);
+            check(cutoff() == 1.0, "host automation changes the cutoff");
+            moving.runBlock(programId, 0.0, steps);
+            check(cutoff() != 1.0, "the controller reads the cutoff of the new MIDI-selected patch");
+            moving.runBlock(cutoffId, 1.0, 127);
+            check(cutoff() == 1.0, "the same automation value is reapplied after a patch change");
+        }
         moving.close();
 
         // Bank C, picked from the host's list. The chunk carries only the program within a
@@ -488,6 +508,7 @@ int main(int argc, char** argv) {
         Instance saving;
         check(saving.open(factory, cid), "an instance on a bank C program");
         saving.selectProgram(programId, saved * toNormalized);
+        if (cutoffFound) saving.runBlock(cutoffId, 39.0 / 127.0, 127);
         const std::vector<uint8_t> project = saving.save();
         const std::string patch = patchOf(project);
         check(!patch.empty(), "the state carries the edit buffer");
@@ -497,6 +518,10 @@ int main(int argc, char** argv) {
         Instance reloading;
         check(reloading.open(factory, cid), "an instance to reload into");
         check(reloading.load(project), "the state loads");
+        if (cutoffFound) {
+            const double cutoff = v3_cpp_obj(reloading.controller)->get_parameter_normalised(reloading.controller, cutoffId);
+            check(std::abs(cutoff - 39.0 / 127.0) < 1e-6, "the automated value survives project reload");
+        }
         const std::vector<uint8_t> resaved = reloading.save();
         check(patchOf(resaved) == patch, "and brings the patch back");
         check(programOf(resaved) == saved, "on the bank it was saved on, not its A-bank twin");

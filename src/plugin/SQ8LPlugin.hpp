@@ -53,6 +53,12 @@ public:
          c});
   }
 
+  bool takeAutomationRefresh() {
+    const bool refresh = automationRefresh_;
+    automationRefresh_ = false;
+    return refresh;
+  }
+
   // ---- VST2 program semantics of the original (CSynth
   // v010/v011/v012/v013/v047)
   void vst2SetProgram(int32_t index) override;
@@ -76,6 +82,10 @@ protected:
   const char *getHomePage() const override { return "" /* "https://www.kvraudio.com/product/sq8l-by-siegfried-kullmann" */ ; }
   uint32_t getVersion() const override { return d_version(sq8l::kVersionMajor, sq8l::kVersionMinor, sq8l::kVersionPatch); }
 
+  void initParameter(uint32_t index, Parameter& parameter) override;
+  void initPortGroup(uint32_t groupId, PortGroup& group) override;
+  float getParameterValue(uint32_t index) const override;
+  void setParameterValue(uint32_t index, float value) override;
   void initProgramName(uint32_t index, String &name) override;
   void loadProgram(uint32_t index) override;
   void initState(uint32_t index, State &state) override;
@@ -102,6 +112,7 @@ private:
   sq8l::MtsEspTuning mts_;
   sq8l::Synth synth_;
   std::vector<sq8l::RawMidiEvent> events_;
+  bool automationRefresh_ = false;
 
   // (port, issue #42) The song position for the LFOs' tempo sync, in quarter notes, NaN
   // when there is none. bbtStyle_ is how this binary's format wrapper built the bar, beat

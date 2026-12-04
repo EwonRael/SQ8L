@@ -85,6 +85,15 @@ struct TestHost : EditorHost {
             if (e == EditBuffer::Event::ProgramLoaded && ctl) ctl->post(kMsgNotify, 0x10002, 0);
         };
     }
+    void editParameter(int field, bool started) override {
+        log << "{\"ev\":\"automation\",\"kind\":\"" << (started ? "begin" : "end")
+            << "\",\"field\":" << field << "}\n";
+    }
+    void parameterEdited(int field, int previous, int value) override {
+        if (value != previous)
+            log << "{\"ev\":\"automation\",\"kind\":\"value\",\"field\":" << field
+                << ",\"value\":" << value << "}\n";
+    }
     EditBuffer& editBuffer() override { return eb; }
     SoundLibrary& library() override { return lib; }
     const Settings& settings() override { return cfg; }

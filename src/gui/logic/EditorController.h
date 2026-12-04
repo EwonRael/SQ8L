@@ -76,6 +76,7 @@ public:
     void timerTick();            // CsimpleTimer callback 0x4835d0: PostMessage(WM_APP+2)
     int pump(int limit = 1000);  // dispatch posted messages (oldest first)
     void idle(int ms);           // per 20 ms: timerTick() + pump()
+    void refreshAutomatedControls() { updateLeds(true); }
     bool hasPending() const { return !queue_.empty(); }
 
     // ------------------------------------------------------------ input that is not a mouse
@@ -134,6 +135,7 @@ public:
     void lcdSaveMouse() override;
     void lcdRestoreMouse() override;
     void lcdScrollArrows(bool down, bool up) override;
+    void lcdParameterEdited(int field, int previous, int value) override;
     void lcdParamChanged(int page, int param) override;
     void lcdShowPopup(const LcdPopup& popup) override;
 
@@ -199,6 +201,8 @@ private:
     void amClick(int tag);
     void monoClick();
     void lcdKnobChange(Knob& k);
+    void endParameterDrag();
+    int draggedParameter_ = -1;
     // (port, issue #43) Flip the two-state parameter of knob slot `knob`: what its soft button
     // and a click on its field in the display both do. Nothing if the parameter has a range.
     void toggleKnobParam(int knob);

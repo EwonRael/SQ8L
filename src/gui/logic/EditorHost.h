@@ -25,6 +25,8 @@ class EditorHost {
 public:
     virtual ~EditorHost() = default;
 
+    virtual void editParameter(int, bool) {}
+    virtual void parameterEdited(int, int, int) {}
     virtual EditBuffer& editBuffer() = 0;          // form +0x4d8
     virtual SoundLibrary& library() = 0;           // PTR_DAT_004c3178
     virtual const Settings& settings() = 0;        // master +0xfe0 (CplugConfig)

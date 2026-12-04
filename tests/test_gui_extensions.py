@@ -712,6 +712,13 @@ def main():
     check(ed.cursor_hidden_at(evs, start) and ed.knob(active) != before,
           f"a turn hides the cursor, keeps it where it started, shows it "
           f"({ed.cursor_events(evs)})")
+    edits = [e for e in evs if e["ev"] == "automation"]
+    kinds = [e["kind"] for e in edits]
+    check(len(edits) >= 3 and kinds[0] == "begin" and kinds[-1] == "end"
+          and all(kind == "value" for kind in kinds[1:-1])
+          and len({e["field"] for e in edits}) == 1
+          and edits[-2]["value"] == ed.knob(active),
+          "dragging brackets the patch value changes in one automation gesture")
     # a turn the editor loses rather than finishes must not leave the cursor hidden
     ed.drag_knob(active, dy=up, release=False)
     L.sq8l_gl_cancel_mouse_mode(ed.v)

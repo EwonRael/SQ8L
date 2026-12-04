@@ -92,6 +92,7 @@ EditorController::EditorController(EditorView& view, EditorHost& host, PlatformU
 
 EditorController::~EditorController()
 {
+    endParameterDrag();
     if (hideCursorEnabled())
     {
       showCursor();
@@ -396,10 +397,21 @@ void EditorController::wireControls() {
         Knob& k = view_.knob(i);
         // (port) The cursor goes away for the length of a turn (issue #25). Not on a knob the
         // page has no parameter for (an empty range): turning it does nothing.
-        k.onEditBegin = [this](Knob& kn) {
-            if (kn.maxValue() > kn.minValue()) hideCursor();
+        k.onEditBegin = [this, i](Knob& kn) {
+            if (kn.maxValue() <= kn.minValue()) return;
+            hideCursor();
+            endParameterDrag();
+            LcdSubPage* sp = ctr_->currentSub();
+            const LcdParam* p = sp ? sp->paramForKnob(i) : nullptr;
+            if (p) {
+                draggedParameter_ = sp->editBufferIndex(*p);
+                if (draggedParameter_ >= 0) host_.editParameter(draggedParameter_, true);
+            }
         };
-        k.onEditEnd = [this](Knob&) { showCursor(); };
+        k.onEditEnd = [this](Knob&) {
+            endParameterDrag();
+            showCursor();
+        };
         // (port, issue #45) A click takes the focus, which the original only moved when a
         // value changed: "each clicked knob should take keyboard focus". Before the drag
         // starts, so a click that turns nothing still selects the parameter.
@@ -871,6 +883,16 @@ void EditorController::lcdRestoreMouse() { restoreMouse(ctr_.get()); }  // FUN_0
 void EditorController::lcdScrollArrows(bool down, bool up) {  // LAB_00484908
     view_.button("pscrDownButton").setAniIdx(down ? 3 : 2);
     view_.button("pscrUpButton").setAniIdx(up ? 1 : 0);
+}
+
+void EditorController::endParameterDrag() {
+    if (draggedParameter_ < 0) return;
+    host_.editParameter(draggedParameter_, false);
+    draggedParameter_ = -1;
+}
+
+void EditorController::lcdParameterEdited(int field, int previous, int value) {
+    host_.parameterEdited(field, previous, value);
 }
 
 void EditorController::lcdParamChanged(int page, int param) {  // FUN_0048489c

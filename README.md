@@ -1,4 +1,4 @@
-# SQ8L — 64-bit port
+# SQ8L 64-bit port, deslopified
 
 A faithful 64-bit port of **SQ8L 0.91b**, the free Ensoniq SQ-80 emulation by
 **Siegfried Kullmann** (2006–2008), for modern macOS (Apple Silicon and Intel), Windows x64
@@ -33,6 +33,8 @@ code and verified against the original plugin running inside an x86 emulator.
   like the original.
 
 ### Differences from the original
+
+[Differences from the original](docs/DIFFERENCES_FROM_THE_ORIGINAL.md)
 
 - Popup menus, message boxes, file pickers and the WRITE / MIDI-port dialogs use the
   operating system's native controls: on macOS they look like macOS. On Linux they are drawn
@@ -93,6 +95,12 @@ code and verified against the original plugin running inside an x86 emulator.
   and glide keep the original's stepping either way. Both switches belong to the instance:
   they are saved with it in your project, not globally, so two instances can differ and a
   project recalls what it was set to.
+- **DAW automation:** choose a parameter such as **Filter Cutoff**, **Osc 1 Level**, or
+  **Amp Pan** in the DAW's automation list. In Touch or Write mode, dragging its control
+  in SQ8L records the edit. Envelopes, LFOs, modulation depths and glide also have lanes.
+  Values use the synth's native steps. In tempo-sync mode, the same rate and time lanes
+  select note divisions. A preset change loads its own values, and active lanes can then
+  change them during playback. Automation playback updates at audio-block boundaries.
 - **Program changes:** the original ignores them; OPTIONS → *Support MIDI Program Change*
   makes a program change select a sound. A program change picks that program number, and CC0
   (bank select) picks the bank A-D for the program changes that follow — until a CC0 arrives,

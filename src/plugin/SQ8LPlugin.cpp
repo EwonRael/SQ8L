@@ -1,5 +1,7 @@
 #include "SQ8LPlugin.hpp"
 
+#include "Automation.hpp"
+
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -44,7 +46,7 @@ void copyName(char* out, const std::string& s) {
 }  // namespace
 
 SQ8LPlugin::SQ8LPlugin()
-    : Plugin(0, sq8l::Synth::kNumPrograms, 1),
+    : Plugin(sq8l::kAutomationCount, sq8l::Synth::kNumPrograms, 1),
       shared_(sq8l::SharedLibrary::acquire()),
       synth_(static_cast<float>(getSampleRate() > 0 ? getSampleRate() : 44100.0), shared_.library, shared_.settings,
              this),
@@ -112,6 +114,44 @@ bool SQ8LPlugin::vst2GetProgramNameIndexed(int32_t index, char* out) {
     std::lock_guard<std::recursive_mutex> lock(mutex_);
     copyName(out, synth_.programNameIndexed(index));
     return true;
+}
+
+void SQ8LPlugin::initParameter(uint32_t index, Parameter& parameter) {
+    const auto& p = sq8l::kAutomation[index];
+    static const sq8l::Program init = sq8l::makeInitProgram();
+    parameter.name = p.name;
+    parameter.symbol = p.symbol;
+    parameter.groupId = static_cast<uint32_t>(p.group);
+    parameter.hints = kParameterIsAutomatable | kParameterIsInteger;
+    if (p.min == 0 && p.max == 1) parameter.hints |= kParameterIsBoolean;
+    parameter.ranges = ParameterRanges(p.value(sq8l::getParam(init, p.field)), p.min, p.max);
+}
+
+void SQ8LPlugin::initPortGroup(uint32_t groupId, PortGroup& group) {
+    static constexpr const char* names[] = {"Filter", "Amplifier", "Oscillators", "Envelopes", "LFOs", "Voice"};
+    static constexpr const char* symbols[] = {"filter", "amp", "oscillators", "envelopes", "lfos", "voice"};
+    group.name = names[groupId];
+    group.symbol = symbols[groupId];
+}
+
+float SQ8LPlugin::getParameterValue(uint32_t index) const {
+    if (index >= sq8l::kAutomationCount) return 0.f;
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    const auto& p = sq8l::kAutomation[index];
+    return p.value(sq8l::getParam(synth_.editBuffer().current(), p.field));
+}
+
+void SQ8LPlugin::setParameterValue(uint32_t index, float value) {
+    if (index >= sq8l::kAutomationCount || !std::isfinite(value)) return;
+    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    const auto& p = sq8l::kAutomation[index];
+    auto& edit = synth_.editBuffer();
+    const int raw = edit.param(p.field);
+    const int step = static_cast<int>(std::round(std::clamp(value, float(p.min), float(p.max))));
+    const int updated = p.store(raw, step);
+    if (updated == raw) return;
+    edit.setParamValue(p.field, updated);
+    automationRefresh_ = true;
 }
 
 void SQ8LPlugin::initProgramName(uint32_t index, String& name) {

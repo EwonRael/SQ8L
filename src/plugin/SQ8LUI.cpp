@@ -25,6 +25,7 @@
 #include "DistrhoUI.hpp"
 #include "EditorView.h"
 #include "SQ8LPlugin.hpp"
+#include "Automation.hpp"
 #include "hd/HdRenderer.h"
 #include "logic/EditorController.h"
 #include "logic/EditorHost.h"
@@ -85,8 +86,39 @@ bool primaryMouseButtonDown() {
 // edit buffer pointers, the global sound library and CplugConfig).
 class PluginEditorHost final : public sq8l::gui::EditorHost {
 public:
-    explicit PluginEditorHost(SQ8LPlugin& p) : p_(p) {}
+    PluginEditorHost(SQ8LPlugin& p, UI& ui) : p_(p), ui_(ui) {}
     void setController(sq8l::gui::EditorController* c) { controller_ = c; }
+
+    void editParameter(int field, bool started) override {
+        const int index = sq8l::automationIndex(field);
+        if (index < 0) return;
+        activeParameter_ = started ? index : -1;
+        automationEvents_.push_back({index, started ? Edit::Begin : Edit::End, 0});
+    }
+
+    void parameterEdited(int field, int previous, int raw) override {
+        const int index = sq8l::automationIndex(field);
+        if (index < 0) return;
+        const auto& p = sq8l::kAutomation[index];
+        const int value = p.value(raw);
+        if (value == p.value(previous)) return;
+        const bool singleEdit = index != activeParameter_;
+        if (singleEdit) automationEvents_.push_back({index, Edit::Begin, 0});
+        automationEvents_.push_back({index, Edit::Value, value});
+        if (singleEdit) automationEvents_.push_back({index, Edit::End, 0});
+    }
+
+    // Host callbacks may take format locks or call back into the plugin.
+    void sendAutomationEvents() {
+        std::vector<AutomationEvent> events;
+        events.swap(automationEvents_);
+        for (const auto& event : events) {
+            if (event.edit == Edit::Value)
+                ui_.setParameterValue(event.index, event.value);
+            else
+                ui_.editParameter(event.index, event.edit == Edit::Begin);
+        }
+    }
 
     sq8l::EditBuffer& editBuffer() override { return p_.synth().editBuffer(); }
     sq8l::SoundLibrary& library() override { return p_.synth().library(); }
@@ -176,6 +208,15 @@ public:
 
 private:
     SQ8LPlugin& p_;
+    UI& ui_;
+    enum class Edit { Begin, Value, End };
+    struct AutomationEvent {
+        int index;
+        Edit edit;
+        int value;
+    };
+    std::vector<AutomationEvent> automationEvents_;
+    int activeParameter_ = -1;
     sq8l::gui::EditorController* controller_ = nullptr;
 };
 
@@ -186,7 +227,7 @@ public:
     SQ8LUI()
         : UI(EditorView::kWidth, EditorView::kHeight),
           plugin_(*static_cast<SQ8LPlugin*>(getPluginInstancePointer())),
-          host_(plugin_),
+          host_(plugin_, *this),
           view_(std::make_unique<EditorView>()),
           frame_(EditorView::kWidth, EditorView::kHeight) {
         // Resizable from the original's size up (OPTIONS -> Zoom or the host's window handle);
@@ -982,6 +1023,8 @@ private:
 
     // Post the master's queued notifications to the editor (engine lock held).
     void deliverNotifications() {
+        if (plugin_.takeAutomationRefresh())
+            controller_->refreshAutomatedControls();
         for (const auto& m : plugin_.takeEditorMessages()) {
             if (probeLevel() > 0) std::fprintf(stderr, "[sq8l-ui] notify %#x %d\n", m.wParam, m.lParam);
             controller_->post(sq8l::gui::kMsgNotify, m.wParam, m.lParam);
@@ -995,7 +1038,11 @@ private:
         ~Engine() { ui.releaseEngine(); }
     };
     void acquireEngine() { plugin_.engineMutex().lock(); ++depth_; }
-    void releaseEngine() { --depth_; plugin_.engineMutex().unlock(); }
+    void releaseEngine() {
+        --depth_;
+        plugin_.engineMutex().unlock();
+        if (depth_ == 0) host_.sendAutomationEvents();
+    }
 
     void toForm(double px, double py, int& x, int& y) const {
         const Fit f = fitRect(static_cast<int>(getWidth()), static_cast<int>(getHeight()));

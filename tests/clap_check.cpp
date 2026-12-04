@@ -27,6 +27,7 @@
 #include "SoundLibrary.h"
 #include "clap/entry.h"
 #include "clap/events.h"
+#include "clap/ext/params.h"
 #include "clap/ext/preset-load.h"
 #include "clap/ext/state.h"
 #include "clap/factory/preset-discovery.h"
@@ -249,6 +250,16 @@ struct Events {
         push(&event, sizeof(event));
     }
 
+    void pushParameter(clap_id id, double value) {
+        clap_event_param_value_t event = {};
+        event.header.size = sizeof(event);
+        event.header.type = CLAP_EVENT_PARAM_VALUE;
+        event.param_id = id;
+        event.note_id = event.port_index = event.channel = event.key = -1;
+        event.value = value;
+        push(&event, sizeof(event));
+    }
+
 private:
     void push(const void* const event, const size_t size) {
         std::array<uint8_t, 64> slot = {};
@@ -410,6 +421,22 @@ int main(int argc, char** argv) {
               "a file location is refused");
     }
 
+    std::printf("patch automation\n");
+    const auto* const params = static_cast<const clap_plugin_params_t*>(plugin->get_extension(plugin, CLAP_EXT_PARAMS));
+    check(params != nullptr, "the plug-in has clap.params");
+    clap_id ampId = CLAP_INVALID_ID;
+    if (params != nullptr) {
+        for (uint32_t i = 0; i < params->count(plugin); ++i) {
+            clap_param_info_t info = {};
+            if (!params->get_info(plugin, i, &info) || std::strcmp(info.name, "Amp Level (DCA 4)") != 0) continue;
+            ampId = info.id;
+            check((info.flags & CLAP_PARAM_IS_AUTOMATABLE) && (info.flags & CLAP_PARAM_IS_STEPPED) &&
+                      info.min_value == 0 && info.max_value == 63 && std::strcmp(info.module, "Amplifier") == 0,
+                  "Amp Level is an automatable 64-step control in Amplifier");
+            break;
+        }
+    }
+    check(ampId != CLAP_INVALID_ID, "the host can find Amp Level");
     plugin->destroy(plugin);
 
     std::printf("the host's note events\n");
@@ -424,6 +451,14 @@ int main(int argc, char** argv) {
         Events midi;
         midi.pushMidi(sizeof(clap_event_midi_t), 0x90, 62, 104);
         check(peakFor(plugins, &host.iface, midi, kBlocks) > kAudible, "a MIDI note plays (Reaper, FL Studio)");
+
+        if (ampId != CLAP_INVALID_ID) {
+            Events mute;
+            mute.pushParameter(ampId, 0);
+            mute.pushMidi(sizeof(clap_event_midi_t), 0x90, 62, 104);
+            const float muted = peakFor(plugins, &host.iface, mute, kBlocks);
+            check(muted >= 0.0f && muted < 1.0e-6f, "Amp Level automation reaches the audio engine");
+        }
 
         // Studio One's header.size is the size of its own event record, not the MIDI event's, and
         // the wrapper used to require an exact match and drop every event

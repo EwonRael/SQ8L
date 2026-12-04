@@ -165,6 +165,7 @@ public:
     const EditorPlace& editorPlace() const { return place_; }
     void setEditorPlace(const EditorPlace& p) { place_ = p; }
     EditBuffer& editBuffer() { return *edit_; }
+    const EditBuffer& editBuffer() const { return *edit_; }
     SoundLibrary& library() { return *library_; }
     SynthModules& modules() { return *modules_; }
 
