@@ -6,7 +6,7 @@ SQ8L is an amazing (and free!) software synth VST designed by [Siegfried Kullman
 
 AI is very good at reverse engineering and reimplementing software, so some folks have gone ahead and [recreated the plugin using AI to work on modern systems](https://github.com/sq8l-revival/SQ8L). The visual design of the plugin includes a lot of the telltale signs of AI-driven design. This fork keeps the same sound engine and replaces the AI visual design with human-made visual design.
 
-THIS IS AN UNOFFICIAL PORT. It is not affiliated with Siegfried Kullmann or with Ensoniq. See the [Rights and credits](#rights-and-credits) section for more info.
+**THIS IS AN UNOFFICIAL PORT.** It is not affiliated with Siegfried Kullmann or with Ensoniq. See the [Rights and credits](#rights-and-credits) section for more info.
 
 <p align="center">
   <img src="docs/images/sq8l-ui-comparison-100.png" alt="The original, AI recreation, and deslopified version cycling at 100%">
