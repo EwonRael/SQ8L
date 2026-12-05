@@ -6,6 +6,7 @@
 #include <iterator>
 
 #include "Canvas.h"
+#include "hd/HdPanel.h"
 #include "logic/Dialogs.h"
 
 namespace sq8l::gui {
@@ -28,11 +29,12 @@ constexpr Color kButtonDown = rgb(50, 50, 55);
 constexpr Color kNameText = rgb(0x78, 0x79, 0x8b);  // the program name box colours
 constexpr int kCaptionH = 20;
 
-Font uiFont(Color c = kText) {
+Font uiFont(Color c = kText, bool allowBitmap = true) {
     Font f;
     f.face = "Arial";
     f.height = -11;
     f.color = c;
+    f.allowBitmap = allowBitmap;
     return f;
 }
 
@@ -90,8 +92,8 @@ void dim(Surface& surface) {
 }
 
 void text(Surface& b, TextRenderer& tr, int x, int y, const std::string& s, Color c, const Rect& clip,
-          bool bold = false) {
-    const Font f = uiFont(c);
+          bool bold = false, bool allowBitmap = true) {
+    const Font f = uiFont(c, allowBitmap);
     if (b.s == 1) {
         tr.drawText(b.b, x, y, clip, f, s);
         if (bold) tr.drawText(b.b, x + 1, y, clip, f, s);
@@ -216,7 +218,7 @@ public:
                     if (it.radio) radioDot(b, r.left + 9, cy, c);
                     else checkMark(b, r.left + 5, cy - 4, c);
                 }
-                text(b, tr, r.left + 18, r.top + (r.height() - textH(tr)) / 2, stripAmp(it.text), c, r, it.isDefault);
+                text(b, tr, r.left + 18, r.top + (r.height() - textH(tr)) / 2, stripAmp(it.text), c, r, it.isDefault, false);
                 if (!it.sub.empty()) arrowRight(b, r.right - 10, cy, c);
             }
         }
@@ -292,7 +294,7 @@ private:
         for (size_t i = from; i < to; i++) {
             const MenuItem& it = items[i];
             if (it.separator) continue;
-            w = std::max(w, textW(tr_, stripAmp(it.text)));
+            w = std::max(w, tr_.textWidth(uiFont(kText, false), stripAmp(it.text)));
             sub = sub || !it.sub.empty();
         }
         return 18 + w + (sub ? 22 : 10);
@@ -500,13 +502,14 @@ private:
 // ---------------------------------------------------------------- info windows
 class InfoLayer final : public Layer {
 public:
-    InfoLayer(TextRenderer& tr, std::string caption, std::vector<std::string> lines, bool centred, bool keyCloses)
-        : caption_(std::move(caption)), lines_(std::move(lines)), centred_(centred), keyCloses_(keyCloses) {
+    InfoLayer(TextRenderer& tr, std::string caption, std::vector<std::string> lines, bool centred, bool keyCloses, bool logo = false)
+        : caption_(std::move(caption)), lines_(std::move(lines)), centred_(centred), keyCloses_(keyCloses), logo_(logo) {
         int w = caption_.empty() ? 0 : textW(tr, caption_) + 24;
         for (const std::string& l : lines_) w = std::max(w, textW(tr, l));
+        if (logo_) w = std::max(w, hd::kLogoWidth);
         w = std::min(w + 32, kFormW - 16);
         lineH_ = textH(tr) + 2;
-        const int capH = caption_.empty() ? 0 : kCaptionH;
+        const int capH = (caption_.empty() ? 0 : kCaptionH) + (logo_ ? hd::kLogoHeight + 12 : 0);
         visible_ = std::min(static_cast<int>(lines_.size()), (kFormH - 16 - capH - 24) / lineH_);
         const int h = capH + 12 + visible_ * lineH_ + 12;
         box_ = boundsRect((kFormW - w) / 2, (kFormH - h) / 2, w, h);
@@ -523,6 +526,13 @@ public:
             fill(b, cap, kCaption);
             text(b, tr, cap.left + 8, cap.top + (kCaptionH - textH(tr)) / 2, caption_, kText, cap);
             y += kCaptionH;
+        }
+        if (logo_) {
+            hd::Hd target{b.b, b.px(box_)};
+            hd::drawLogo(target, static_cast<float>(b.s),
+                         static_cast<float>((box_.left + (box_.width() - hd::kLogoWidth) / 2.0) * b.s),
+                         static_cast<float>(y * b.s), kText);
+            y += hd::kLogoHeight + 12;
         }
         const Rect clip{box_.left + 1, y, box_.right - 1, y + visible_ * lineH_};
         for (int i = 0; i < visible_ && top_ + i < static_cast<int>(lines_.size()); i++) {
@@ -548,7 +558,7 @@ private:
     }
     std::string caption_;
     std::vector<std::string> lines_;
-    bool centred_, keyCloses_;
+    bool centred_, keyCloses_, logo_;
     Rect box_;
     int lineH_ = 14, visible_ = 0, top_ = 0;
 };
@@ -847,7 +857,7 @@ void PlatformUiDrawn::showAbout(const std::string& text) {
         s = e + 1;
     }
     while (!lines.empty() && lines.back().empty()) lines.pop_back();
-    InfoLayer l(text_, "", lines, true, false);
+    InfoLayer l(text_, "", lines, true, false, true);
     runLoop(l);
 }
 

@@ -11,6 +11,7 @@
 #include <iterator>
 
 #include "logic/Dialogs.h"
+#include "hd/HdPanel.h"
 
 using sq8l::gui::MenuItem;
 using sq8l::gui::ModalDialog;
@@ -550,7 +551,48 @@ void PlatformUiMac::showAbout(const std::string& text) {
     std::string t;
     for (char ch : text)
         if (ch != '\r') t += ch;
-    a.informativeText = ns(t);
+    using namespace sq8l::gui;
+    constexpr int scale = 2;
+    Bitmap logo(hd::kLogoWidth * scale, hd::kLogoHeight * scale);
+    hd::Hd target{logo, {0, 0, logo.width(), logo.height()}};
+    hd::drawLogo(target, scale, 0, 0, rgb(255, 255, 255));
+    NSBitmapImageRep* rep = [[NSBitmapImageRep alloc]
+        initWithBitmapDataPlanes:nullptr pixelsWide:logo.width() pixelsHigh:logo.height()
+        bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES colorSpaceName:NSDeviceRGBColorSpace
+        bitmapFormat:NSBitmapFormatAlphaNonpremultiplied bytesPerRow:0 bitsPerPixel:0];
+    for (int y = 0; y < logo.height(); ++y) {
+        auto* rgba = rep.bitmapData + y * rep.bytesPerRow;
+        for (int x = 0; x < logo.width(); ++x, rgba += 4) {
+            const Color pixel = logo.pixel(x, y);
+            rgba[0] = rgba[1] = rgba[2] = 255;
+            rgba[3] = static_cast<unsigned char>(pixel & 0xff);
+        }
+    }
+    const NSSize logoSize = NSMakeSize(hd::kLogoWidth, hd::kLogoHeight);
+    rep.size = logoSize;
+    NSImage* image = [[NSImage alloc] initWithSize:logoSize];
+    [image addRepresentation:rep];
+    [image setTemplate:YES];
+    NSImageView* badge = [[NSImageView alloc] initWithFrame:NSMakeRect(0, 0, logoSize.width, logoSize.height)];
+    badge.image = image;
+
+    NSString* contents = ns(t);
+    NSTextField* label = [NSTextField wrappingLabelWithString:contents];
+    label.alignment = NSTextAlignmentCenter;
+    badge.contentTintColor = label.textColor;
+    NSDictionary* attrs = @{NSFontAttributeName : label.font};
+    const NSRect textBounds = [contents boundingRectWithSize:NSMakeSize(CGFLOAT_MAX, CGFLOAT_MAX)
+                                                     options:NSStringDrawingUsesLineFragmentOrigin
+                                                  attributes:attrs];
+    label.frame = NSMakeRect(0, 0, std::ceil(textBounds.size.width) + 8,
+                             std::ceil(textBounds.size.height) + 4);
+    const CGFloat width = std::max(label.frame.size.width, logoSize.width);
+    NSView* content = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, width, label.frame.size.height + logoSize.height + 12)];
+    [label setFrameOrigin:NSMakePoint((width - label.frame.size.width) / 2, 0)];
+    [badge setFrameOrigin:NSMakePoint((width - logoSize.width) / 2, label.frame.size.height + 12)];
+    [content addSubview:label];
+    [content addSubview:badge];
+    a.accessoryView = content;
     [a addButtonWithTitle:@"OK"];
     Impl::Released unlocked(impl_->hooks);
     [a runModal];

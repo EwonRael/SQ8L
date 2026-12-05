@@ -143,7 +143,7 @@ public:
     //              it is ASCII otherwise - the modulation lines are generated name tables -
     //              so a platform may decode UTF-8 and fall back to CP1252 and be right both
     //              ways round.
-    //   showAbout: the TMemo text (DFM lines, each ending with CR LF), centred, no border.
+    //   showAbout: the CP1252 TMemo text (each line ends with CR LF), centred, no border.
     virtual void showInfo(const std::string& caption, const std::vector<std::string>& lines) = 0;
     virtual void showAbout(const std::string& text) = 0;
 };

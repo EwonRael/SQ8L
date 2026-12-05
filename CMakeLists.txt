@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 project(sq8l VERSION 1.0.0 LANGUAGES C CXX)
+set(SQ8L_DISPLAY_SUFFIX "-gamma.2")
 if(APPLE)
   enable_language(OBJC OBJCXX)
 endif()
@@ -71,6 +72,7 @@ set(SQ8L_VERSION_HEADER ${CMAKE_BINARY_DIR}/generated/SQ8LVersion.h)
 add_custom_target(sq8l_version_header
   BYPRODUCTS ${SQ8L_VERSION_HEADER}
   COMMAND ${CMAKE_COMMAND} -DSQ8L_NUMBER=${PROJECT_VERSION} -DSQ8L_SRC=${CMAKE_SOURCE_DIR}
+          -DSQ8L_DISPLAY_SUFFIX=${SQ8L_DISPLAY_SUFFIX}
           -DSQ8L_IN=${CMAKE_SOURCE_DIR}/src/version/SQ8LVersion.h.in
           -DSQ8L_OUT=${SQ8L_VERSION_HEADER}
           -P ${CMAKE_SOURCE_DIR}/cmake/Version.cmake
@@ -101,6 +103,7 @@ if(SQ8L_BUILD_PLUGIN)
   foreach(entry "dpf-vst2-compat.patch=third_party/DPF" "dpf-msvc-enum.patch=third_party/DPF"
                 "dpf-swap-interval.patch=third_party/DPF" "dpf-au-preset-name.patch=third_party/DPF"
                 "dpf-vst3-program-change.patch=third_party/DPF"
+                "dpf-lv2-ui-resize.patch=third_party/DPF"
                 "dpf-clap-preset-discovery.patch=third_party/DPF"
                 "dpf-clap-event-size.patch=third_party/DPF"
                 "dpf-patch-parameters.patch=third_party/DPF"
@@ -175,6 +178,7 @@ if(SQ8L_BUILD_PLUGIN)
     UI_TYPE opengl
     FILES_DSP src/plugin/SQ8LPlugin.cpp
               src/plugin/MtsEspTuning.cpp
+              src/plugin/ScalaTuning.cpp
               ${CMAKE_SOURCE_DIR}/third_party/MTS-ESP/Client/libMTSClient.cpp
     FILES_UI src/plugin/SQ8LUI.cpp
              $<$<PLATFORM_ID:Darwin>:${CMAKE_SOURCE_DIR}/src/plugin/mac/PlatformUiMac.mm>
@@ -188,6 +192,8 @@ if(SQ8L_BUILD_PLUGIN)
   add_dependencies(SQ8L-dsp sq8l_version_header)
   # MTS-ESP client (third_party/MTS-ESP, 0BSD): dlopens the master's library at run time.
   target_include_directories(SQ8L-dsp PUBLIC ${CMAKE_SOURCE_DIR}/third_party/MTS-ESP/Client)
+  target_include_directories(SQ8L-dsp SYSTEM PRIVATE third_party/surge-tuning/include)
+  target_compile_features(SQ8L-dsp PRIVATE cxx_std_20)
   if(NOT WIN32)
     target_link_libraries(SQ8L-dsp PUBLIC ${CMAKE_DL_LIBS})
   endif()

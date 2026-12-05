@@ -231,7 +231,7 @@ EditorView::EditorView() {
     mtsLabel_->font = labelFont;
     mtsLabel_->font.italic = true;
     mtsLabel_->transparent = true;
-    mtsLabel_->hint = "Tuning follows this MTS-ESP master scale";
+    mtsLabel_->hint = "Active alternative tuning";
     mtsLabel_->parent = &form_;
 
     panel1_ = std::make_unique<Panel>("Panel1");

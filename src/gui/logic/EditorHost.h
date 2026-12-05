@@ -84,9 +84,13 @@ public:
     // (the SQ8L.ini key outputCut), the only part of it the user's ini keeps.
     virtual int outputCut() { return 0; }
     virtual void setOutputCut(int db) { (void)db; }
-    // The connected master's scale name, empty when none is connected. Polled with the voices
-    // counter, since a master may change its scale at any time.
-    virtual std::string mtsScaleName() { return {}; }
+    // The active tuning name, polled with the voices counter.
+    virtual std::string tuningName() { return {}; }
+    virtual bool hasScalaTuning() { return false; }
+    virtual std::string scalaFileName() { return {}; }
+    virtual std::string mappingFileName() { return {}; }
+    virtual std::string loadScalaTuning(bool, std::string, std::string) { return "Scala tuning is unavailable."; }
+    virtual void clearScalaTuning() {}
     // OPTIONS -> Keyboard -> Page memory (issue #45), and what it remembers. Of this instance
     // and saved with the plugin's state, like the switches above: a project opens each
     // instance on the page it was left on. The engine only stores the place; what its fields

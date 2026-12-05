@@ -234,6 +234,20 @@ int main(int argc, char** argv) {
     ui.showInfo("Modulation sources", mod);
     check(!ui.modal(), "Modulation sources closes with a key");
 
+    bool aboutHasLogo = false;
+    H.script.push_back([&] {
+        Bitmap frame = H.editor;
+        ui.render(frame);
+        for (int y = 0; y < frame.height() / 4; ++y) {
+            for (int x = frame.width() / 2 - 40; x < frame.width() / 2 + 40; ++x)
+                aboutHasLogo |= frame.pixel(x, y) == rgb(228, 228, 228);
+        }
+    });
+    H.shot("about");
+    H.key(kVkEscape);
+    ui.showAbout(aboutText());
+    check(aboutHasLogo && !ui.modal(), "About displays the logo in the text color and closes");
+
     std::printf("program name box:\n");
     H.log.clear();
     ui.beginNameEdit(110, 48, 158, 15, "TPIANO");

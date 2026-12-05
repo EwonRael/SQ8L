@@ -9,6 +9,7 @@
 #include "DistrhoPlugin.hpp"
 #include "MtsEspTuning.h"
 #include "SQ8LVersion.h"
+#include "ScalaTuning.h"
 #include "SharedLibrary.h"
 #include "Synth.h"
 
@@ -29,8 +30,14 @@ public:
   std::recursive_mutex &engineMutex() { return mutex_; }
   sq8l::Synth &synth() { return synth_; }
   sq8l::Settings &settings() { return *shared_.settings; }
-  // (port) The connected MTS-ESP master's scale name, empty when there is none.
-  const std::string &mtsScaleName() const { return mts_.scaleName(); }
+  const std::string& tuningName() const;
+  bool hasScalaTuning() const { return scala_.snapshot.active(); }
+  const sq8l::ScalaTuning& scalaTuning() const { return scala_; }
+  std::string loadScalaTuning(bool mapping, std::string fileName, std::string data);
+  void clearScalaTuning() {
+    scala_ = {};
+    synth_.setMtsEnabled(false);
+  }
   // Editor notifications from the master (CSynth 0x487bb8: WM_APP+3 posted to
   // the form), queued under the engine lock and drained by the editor.
   struct EditorMessage {
@@ -107,9 +114,10 @@ private:
   }();
   mutable std::recursive_mutex mutex_;
   sq8l::SharedLibrary::Handle shared_;
-  // (port) MTS-ESP: declared before synth_, which is handed a pointer to its
-  // snapshot.
+  // Snapshots must outlive the synth that reads them.
   sq8l::MtsEspTuning mts_;
+  sq8l::ScalaTuning scala_;
+  bool rawVst2State_ = false;
   sq8l::Synth synth_;
   std::vector<sq8l::RawMidiEvent> events_;
   bool automationRefresh_ = false;

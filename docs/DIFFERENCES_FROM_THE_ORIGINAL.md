@@ -18,8 +18,8 @@
   the **VOICES** parameter on the EMU page (see below), and these OPTIONS items: *Output gain*
   (see below), *Polyphony* (see below), *Down arrow -> next program* (the original's hidden
   `swapProgUpDn` setting), *Ask before loading banks/libraries* (on by default, like the
-  original), *Support MIDI Program Change* (see below), *Keyboard* (see below), *MTS-ESP*
-  (see below) and *Zoom*
+  original), *Support MIDI Program Change* (see below), *Keyboard* (see below),
+  *Alternative Tunings* (see below) and *Zoom*
   (see below). OPTIONS is also regrouped: *Output
   gain* leads, then *Polyphony*, and the original's mouse-restore submenu and its separate
   *Right click on display -> scroll page* item are now one *Mouse* submenu.
@@ -48,7 +48,13 @@
   rather than enlarged: the panel (labels, signal lines, frames, logo) as vector shapes
   measured from the original's picture, the knobs, buttons, LEDs and both displays from
   their state. The size is global (saved in `SQ8L.ini`).
-- **MTS-ESP:** OPTIONS → *MTS-ESP* → *Enable* makes the plug-in follow an MTS-ESP master's
+- **DAW automation:** the host can control and automate 90 patch parameters, including
+  filter cutoff and resonance, DCA 4 level and pan, oscillator levels and tuning,
+  envelope times and levels, LFO rates and depths, and glide time. Automation edits
+  the current sound in the edit buffer using the same discrete steps as the editor.
+  Moving an exposed control in the editor also sends the change to the host for
+  automation recording.
+- **MTS-ESP:** OPTIONS → *Alternative Tunings* → *Enable MTS-ESP* makes the plug-in follow an MTS-ESP master's
   tuning, for microtuning and dynamic scales (off by default; the master's scale name then
   appears in the top bar). Each voice is retuned by its own resampling clock rather than by the
   SQ-80's pitch table, which is quantized to about 3 cents: the tuning is exact to a millionth
@@ -59,6 +65,15 @@
   and glide keep the original's stepping either way. Both switches belong to the instance:
   they are saved with it in your project, not globally, so two instances can differ and a
   project recalls what it was set to.
+- **Scala scales and keyboard mappings:** OPTIONS → *Alternative Tunings* → *Load Scala or KBM file* imports a local
+  tuning for this instance. Load a scale (`.scl`), then optionally load a keyboard mapping
+  (`.kbm`). A new scale starts with consecutive scale degrees on consecutive keys and
+  middle C at its standard pitch. A mapping loaded on its own uses 12-tone equal temperament
+  as the scale. Enabling MTS-ESP selects the master, and disabling it returns to the loaded
+  local tuning. Click the checked filename entry and confirm to reset to the default tuning.
+  Projects embed the tuning files, so they can reopen without the original files.
+  VST2 chunks that contain local tuning data require this version or later. With the local
+  tuning cleared, VST2 uses the original chunk layout again.
 - **Program changes:** the original ignores them; OPTIONS → *Support MIDI Program Change*
   makes a program change select a sound. A program change picks that program number, and CC0
   (bank select) picks the bank A-D for the program changes that follow — until a CC0 arrives,

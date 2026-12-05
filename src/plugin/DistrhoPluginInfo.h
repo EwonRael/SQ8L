@@ -30,8 +30,8 @@
 // The edit buffer owns the parameter values, including direct editor edits and patch loads.
 #define DISTRHO_PLUGIN_PATCH_PARAMETERS 1
 #define DISTRHO_PLUGIN_WANT_TIMEPOS 1  // LFO tempo sync (port addition, issue #42)
-// VST2 chunks are the original's raw bytes (571-byte "SQ8L.EDIT" record) so projects
-// saved with the original 32-bit plugin load directly (see patches/dpf-vst2-compat.patch).
+// VST2 chunks start with the original 571-byte "SQ8L.EDIT" record. Local Scala tuning
+// adds a trailer. Untuned chunks can be exchanged with the original 32-bit plugin.
 #define DISTRHO_PLUGIN_VST2_RAW_CHUNK_KEY "editbuffer"
 
 // VST2 programs behave like the original: 512 library slots, edit-buffer name,

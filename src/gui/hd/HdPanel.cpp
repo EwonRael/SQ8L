@@ -143,7 +143,7 @@ void surface(Hd& hd, float S, const GrainMap& gm, float x0, float y0, float x1, 
 const Color kOuter = rgb(27, 27, 37), kOutline = rgb(23, 23, 32), kRedShadow = rgb(21, 4, 12);
 const Color kFrame = rgb(140, 141, 160), kRed = rgb(121, 1, 36), kPanel = rgb(54, 53, 69);
 const Color kLine = rgb(136, 135, 153), kLabelColour = rgb(141, 142, 160), kMenuColour = rgb(119, 118, 136);
-const Color kLogo = rgb(147, 145, 168), kBezelRing = rgb(44, 43, 57);
+const Color kBezelRing = rgb(44, 43, 57);
 
 // The hand-drawn artwork (signal-lines.svg and logo.svg) is converted to polygons
 // at build time into SvgLinesData.h by tools/ui_layers.py. Both are drawn in this pass.
@@ -254,6 +254,11 @@ void screw(Hd& hd, float S, float cx, float cy, bool panelRim = false) {
 
 }  // namespace
 
+void drawLogo(Hd& hd, float scale, float x, float y, Color color) {
+    hd.polygons(kSvgLogo.data(), static_cast<int>(kSvgLogo.size()), color, scale,
+                x - kSvgLogo[0].pts[0].first * scale, y - kSvgLogo[0].pts[0].second * scale);
+}
+
 void drawPanel(Hd& hd, float S, TextRenderer& text) {
     // the window around the panel (grain behind the menus, fading out to the right), the
     // panel's outline and frame, the red band, the two surfaces
@@ -272,7 +277,7 @@ void drawPanel(Hd& hd, float S, TextRenderer& text) {
     // the hand-drawn signal-flow and logo layers, in form coordinates. Fill each whole
     // path together so the logo's counter-clockwise subpaths cut holes (the "8").
     hd.polygons(kSvgLines.data(), static_cast<int>(kSvgLines.size()), kLine, S);
-    hd.polygons(kSvgLogo.data(), static_cast<int>(kSvgLogo.size()), kLogo, S);
+    drawLogo(hd, S, kSvgLogo[0].pts[0].first * S, kSvgLogo[0].pts[0].second * S);
     for (const auto& l : kLabels) {
         Font f;
         f.face = "Arial";

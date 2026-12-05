@@ -287,10 +287,12 @@ void EditorController::buildMenus() {
     o.push_back(item("Support MIDI Program Change", 0,
                      [this](MenuNode& n) { programChangeClick(n); }));
     o.push_back(line());
-    // (port) Two independent options rather than one tri-state: the parent carries the
-    // checkmark of "Enable", so the state shows without opening the submenu.
-    MenuNode mts = item("MTS-ESP", 0, nullptr);
-    mts.items.push_back(item("Enable", 0, [this](MenuNode& n) { mtsEnableClick(n); }));
+    // The parent checkmark indicates that an alternative tuning is selected or loaded.
+    MenuNode mts = item("Alternative Tunings", 0, nullptr);
+    mts.items.push_back(item("Load Scala or KBM file", 0, [this](MenuNode&) { loadScalaTuning(); }));
+    mts.items.push_back(item("Enable MTS-ESP", 0, [this](MenuNode& n) { mtsEnableClick(n); }));
+    mts.items.push_back(item("Loaded tuning", 0, [this](MenuNode&) { confirmRemoveScalaTuning(); }));
+    mts.items.back().visible = false;
     mts.items.push_back(line());
     mts.items.push_back(item("Correct SQ-80 per-key pitch offsets", 0,
                              [this](MenuNode& n) { mtsCorrectPitchClick(n); }));
@@ -345,8 +347,9 @@ void EditorController::buildMenus() {
     menuConfirmLoad_ = &optionsMenu_.items[iConfirm];
     menuProgramChange_ = &optionsMenu_.items[iProgChg];
     menuMts_ = &optionsMenu_.items[iMts];
-    menuMtsEnable_ = &menuMts_->items[0];
-    menuMtsCorrect_ = &menuMts_->items[2];
+    menuMtsEnable_ = &menuMts_->items[1];
+    menuLoadedScala_ = &menuMts_->items[2];
+    menuMtsCorrect_ = &menuMts_->items[4];
     menuZoom_ = &optionsMenu_.items[iZoom];
     pageMenu_.autoHotkeys = false;     // menuPagePopup: AutoHotkeys = maManual
     programMenu_.autoHotkeys = false;  // FUN_0043bb14
@@ -370,9 +373,8 @@ void EditorController::show() {  // TplugEditForm_FormShow
     selectPage(0);                      // FUN_004849e0(form, 0)
     restorePlace();                     // (port, issue #45) ...or where this instance was left
     if (firstInstance_) {
-        // (port) This build's version (SQ8LVersion.h). Dotted path: '.' is a cell attribute here,
-        // not a column. Uppercase: the VFD folds lowercase. Its '(' and ')' draw as chevrons.
-        std::string version = "VERSION " + std::string(kVersion);
+        // On the VFD, dots are cell attributes and lowercase letters render as uppercase.
+        std::string version = kDisplayVersion;
         for (char& c : version) c = char(std::toupper(static_cast<unsigned char>(c)));
         ctr_->showMessage(-1, -1, "*** SQ8L CROSS WAVE SYNTHESIZER ***", version, 0x42, true);
         setStatus("Welcome to SQ8L");
@@ -581,6 +583,7 @@ void EditorController::wireControls() {
         menuButtonClick(static_cast<ImageArea&>(c), fileMenu_);
     };
     view_.image("menuOptImage").onClick = [this](Control& c) {
+        updateTuningMenu();
         menuButtonClick(static_cast<ImageArea&>(c), optionsMenu_);
     };
     view_.image("menuInfoImage").onClick = [this](Control& c) {
@@ -642,17 +645,38 @@ void EditorController::onTimer() {  // FUN_00483628
     if (tickDivider_ < 1) {
         tickDivider_ = 2;
         updateVoices();
-        updateMtsScale();  // (port)
+        updateTuningName();  // (port)
     } else {
         tickDivider_--;
     }
     if (ctr_) ctr_->tick();
 }
 
-// Port addition: the connected MTS-ESP master's scale name in the top bar, blank when the
-// option is off or no master is there. Polled, because a master can change scale at any time.
-void EditorController::updateMtsScale() {
-    std::string name = host_.mtsEnabled() ? host_.mtsScaleName() : std::string();
+void EditorController::updateTuningMenu() {
+    const bool mts = host_.mtsEnabled();
+    const bool scala = host_.hasScalaTuning();
+    menuMtsEnable_->setChecked(mts);
+    menuMts_->setChecked(mts || scala);
+    menuMtsCorrect_->setChecked(host_.mtsCorrectPitch());
+    menuLoadedScala_->visible = scala;
+    menuLoadedScala_->setChecked(scala);
+    if (scala) {
+        const std::string scale = host_.scalaFileName();
+        const std::string mapping = host_.mappingFileName();
+        const std::string names = scale.empty() ? mapping :
+                                  mapping.empty() ? scale : scale + " + " + mapping;
+        menuLoadedScala_->caption.clear();
+        for (char c : names) {
+            if (c == '&') menuLoadedScala_->caption += '&';  // escape the menu mnemonic
+            menuLoadedScala_->caption += c;
+        }
+        if (names.empty()) menuLoadedScala_->caption = "Loaded tuning";
+    }
+}
+
+// The top bar follows the active tuning, which a master can change at any time.
+void EditorController::updateTuningName() {
+    std::string name = host_.tuningName();
     if (name == mtsScale_) return;
     mtsScale_ = std::move(name);
     view_.setMtsText(mtsScale_);
@@ -706,12 +730,8 @@ void EditorController::settingsChanged() {  // FUN_00483b08
     }
     if (keyboardControl_ && focusKnob() < 0) focusFirstKnob();
     view_.setFocusKnob(focusKnob());  // switching it off takes the rectangle away
-    if (menuMtsEnable_) {
-        const bool on = host_.mtsEnabled();
-        menuMtsEnable_->setChecked(on);
-        menuMts_->setChecked(on);  // the parent shows the state without opening the submenu
-        menuMtsCorrect_->setChecked(host_.mtsCorrectPitch());
-    }
+    updateTuningMenu();
+    updateTuningName();
     if (menuZoom_)  // a size dragged to a value that is not in the list checks nothing
         for (MenuNode& n : menuZoom_->items) n.checked = n.tag == host_.zoom();
     if (menuPolyphony_) {
@@ -1071,6 +1091,7 @@ void EditorController::contextMenu(int x, int y) {
                 return;
             }
             if (std::string(n) != "menuFileImage") {
+                updateTuningMenu();
                 popup(optionsMenu_, x, y);
                 return;
             }
@@ -1684,7 +1705,6 @@ void EditorController::outputCutClick(MenuNode& item) {
 
 // Port addition: size of the editor window ([port] zoom), applied by the host.
 void EditorController::zoomClick(MenuNode& item) {
-    if (item.checked) return;
     item.setChecked(true);
     host_.setZoom(item.tag);
 }
@@ -1692,8 +1712,9 @@ void EditorController::zoomClick(MenuNode& item) {
 // Port addition: follow an MTS-ESP master.
 void EditorController::mtsEnableClick(MenuNode& item) {
     item.setChecked(!item.checked);
-    if (menuMts_) menuMts_->setChecked(item.checked);
     host_.setMtsEnabled(item.checked);
+    updateTuningMenu();
+    updateTuningName();
 }
 
 // Port addition (issue #40): respond to MIDI program changes, which the original never did.

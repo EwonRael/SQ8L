@@ -11,6 +11,7 @@ against the emulated original:
 import ctypes as C
 import glob
 import os
+from pathlib import Path
 import struct
 import sys
 
@@ -20,7 +21,11 @@ from harness import ROOT, SQ8LHost, effSetProgram
 from oracle_render import GOLDEN
 from render_scenarios import all_scenarios, chord_and_melody
 
-PLUGIN = os.path.join(ROOT, "build-plugin", "bin", "SQ8L.vst", "Contents", "MacOS", "SQ8L")
+BIN = Path(ROOT) / "build-plugin" / "bin"
+PLUGIN = str({
+    "darwin": BIN / "SQ8L.vst" / "Contents" / "MacOS" / "SQ8L",
+    "win32": BIN / "SQ8L.dll",
+}.get(sys.platform, BIN / "SQ8L.so"))
 
 HOSTCB = C.CFUNCTYPE(C.c_ssize_t, C.c_void_p, C.c_int32, C.c_int32, C.c_ssize_t, C.c_void_p, C.c_float)
 DISPATCH = C.CFUNCTYPE(C.c_ssize_t, C.c_void_p, C.c_int32, C.c_int32, C.c_ssize_t, C.c_void_p, C.c_float)
@@ -115,6 +120,35 @@ class Port:
         return self.d(24, value=len(data), ptr=C.cast(b, C.c_void_p))
 
 
+def check_scala_chunk(original_chunk):
+    # A KBM-only tuning of A4 to 432 Hz with linear mapping.
+    trailer = b"SQ8LSCL\x01\0concert-a.kbm\0\0" + b"0\n0\n127\n60\n69\n432.0\n0\n"
+    tuned = Port()
+    tuned.set_chunk(original_chunk + trailer)
+    saved = tuned.get_chunk()
+    tuned.close()
+
+    restored = Port()
+    restored.set_chunk(saved)
+    recalled = restored.get_chunk()
+    baseline = Port()
+    baseline.set_chunk(original_chunk)
+    legacy_saved = baseline.get_chunk()
+    notes = [(512, [(0, bytes([0x90, 69, 100]))])] + [(512, [])] * 15
+    tuned_audio, _ = restored.render(notes)
+    native_audio, _ = baseline.render(notes)
+    restored.set_chunk(original_chunk)
+    cleared = restored.get_chunk()
+    restored.close()
+    baseline.close()
+
+    ok = (saved[0x23b:] == trailer and recalled == saved and cleared == legacy_saved
+          and np.any(native_audio) and np.any(tuned_audio)
+          and not np.array_equal(tuned_audio, native_audio))
+    print(f"VST2 Scala round trip and legacy chunk restore: {'PASS' if ok else 'FAIL'}")
+    return ok
+
+
 def main():
     ok = True
     scen = all_scenarios()
@@ -194,6 +228,7 @@ def main():
     same = np.array_equal(L.view(np.uint32), oL.view(np.uint32)) and np.array_equal(R.view(np.uint32), oR.view(np.uint32))
     print(f"render after loading an original chunk (program {p}): {'bit-exact' if same else 'DIFFERS'}")
     ok &= same
+    ok &= check_scala_chunk(chunks[0][1])
     print("PASS" if ok else "FAIL")
     return 0 if ok else 1
 

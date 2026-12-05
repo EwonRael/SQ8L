@@ -120,6 +120,7 @@ The AI recreation of the plugin misses a lot of the details of the original. It 
 
 - Fixed a scaling issue on some Linux systems
 - Added DAW-automatable controls
+- Added support for Scala and KBM files
 
 ## Building from source
 

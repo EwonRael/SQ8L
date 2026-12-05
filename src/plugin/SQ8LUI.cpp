@@ -171,8 +171,14 @@ public:
     void setPageMemory(bool on) override { p_.synth().setPageMemory(on); }
     const sq8l::EditorPlace& editorPlace() override { return p_.synth().editorPlace(); }
     void setEditorPlace(const sq8l::EditorPlace& place) override { p_.synth().setEditorPlace(place); }
-    // The scale name of the connected master, refreshed per audio block.
-    std::string mtsScaleName() override { return p_.mtsScaleName(); }
+    std::string tuningName() override { return p_.tuningName(); }
+    bool hasScalaTuning() override { return p_.hasScalaTuning(); }
+    std::string scalaFileName() override { return p_.scalaTuning().scaleFile; }
+    std::string mappingFileName() override { return p_.scalaTuning().mappingFile; }
+    std::string loadScalaTuning(bool mapping, std::string name, std::string data) override {
+        return p_.loadScalaTuning(mapping, std::move(name), std::move(data));
+    }
+    void clearScalaTuning() override { p_.clearScalaTuning(); }
 
     // (engine lock held) The host reads the value back with getState when it saves; the port
     // does not notify it of edits, like every other edit the editor makes.
@@ -241,7 +247,7 @@ public:
         setSize(static_cast<uint>(EditorView::kWidth * scale * zoom_ / 100.0 + 0.5),
                 static_cast<uint>(EditorView::kHeight * scale * zoom_ / 100.0 + 0.5));
         host_.currentZoom = [this] { return zoom_; };
-        host_.applyZoom = [this](int percent) { setZoom(percent); };
+        host_.applyZoom = [this](int percent) { pendingZoom_ = percent; };
         rgb_.resize(static_cast<size_t>(EditorView::kWidth) * EditorView::kHeight * 3);
         updateTextScale();
         view_->setTextRenderer(&text_);
@@ -374,6 +380,12 @@ protected:
         if (drawn_ && drawn_->modal()) {  // (a host timer inside a nested loop: the dialog runs)
             repaint();
             return;
+        }
+        // Let the menu callback unwind before negotiating a resize with the host.
+        if (pendingZoom_ != 0) {
+            const int percent = pendingZoom_;
+            pendingZoom_ = 0;
+            setZoom(percent);
         }
         const auto now = std::chrono::steady_clock::now();
         // The resize preview lasts while the mouse button is held. Check its real state on
@@ -904,11 +916,9 @@ private:
     // OPTIONS -> Zoom: resize the window (the host may adjust) and remember the choice.
     void setZoom(int percent) {
         percent = std::max(sq8l::Settings::kMinZoom, std::min(sq8l::Settings::kMaxZoom, percent));
-        const double scale = getScaleFactor();
-        setSize(static_cast<uint>(EditorView::kWidth * scale * percent / 100.0 + 0.5),
-                static_cast<uint>(EditorView::kHeight * scale * percent / 100.0 + 0.5));
         zoom_ = percent;
-        plugin_.settings().zoom = percent;
+        askHostForSize();
+        plugin_.settings().zoom = zoom_;
         sq8l::SharedLibrary::saveSettings();
     }
 
@@ -1210,6 +1220,7 @@ private:
     std::vector<uint8_t> shown_;   // the frame in the texture (skip uploads when unchanged)
     std::vector<uint8_t> scaled_;  // the frame enlarged k times (sharp scaling)
     int textureK_ = 0;
+    int pendingZoom_ = 0;
     int zoom_ = 100;               // window size in percent (OPTIONS -> Zoom)
     // How far the window has got towards showing at the stored zoom, see askHostForSize.
     enum class Opening {

@@ -479,7 +479,7 @@ SQ8L_API int32_t sq8l_gl_write_dotted(void* v, int32_t col, int32_t row, const c
     return writeDotted(B(v)->view.lcd(), col, row, text ? text : "", attr);
 }
 // (port) The version of this build (SQ8LVersion.h, written by cmake/Version.cmake).
-SQ8L_API const char* sq8l_gl_version() { return kVersion; }
+SQ8L_API const char* sq8l_gl_version() { return kDisplayVersion; }
 // the host changes the program while the editor is open (effSetProgram -> master FUN_004631f0)
 SQ8L_API void sq8l_gl_host_program(void* v, int index) { B(v)->host.eb.selectIndex(index); }
 // a SysEx message received on the open MIDI input (CmidiIO callback -> FUN_0048427c)

@@ -67,9 +67,19 @@ const fonts::PixelFont* pixelFont(const Font& font, bool enabled) {
     return &pf;
 }
 
-const fonts::PixelGlyph* pixelGlyph(const fonts::PixelFont* pf, unsigned char cp) {
+const fonts::PixelGlyph* pixelGlyph(const fonts::PixelFont* pf, int cp) {
     if (!pf || cp < pf->first || cp > pf->last) return nullptr;
     return &pf->glyphs[cp - pf->first];
+}
+
+// The drawn dialogs otherwise use the editor's legacy byte encoding. Treat the
+// modulation list's UTF-8 right arrow as one outline glyph.
+int nextGlyph(const std::string& text, size_t& i) {
+    if (text.compare(i, 3, "\xe2\x86\x92") == 0) {
+        i += 3;
+        return 0x2192;
+    }
+    return static_cast<unsigned char>(text[i++]);
 }
 
 }  // namespace
@@ -109,7 +119,8 @@ int StbTextRenderer::textWidth(const Font& font, const std::string& text) {
     Sized& s = sized(font);
     const fonts::PixelFont* pf = pixelFont(font, bitmapEnabled_);
     int w = 0;
-    for (unsigned char c : text) {
+    for (size_t i = 0; i < text.size();) {
+        const int c = nextGlyph(text, i);
         if (const fonts::PixelGlyph* g = pixelGlyph(pf, c))
             w += g->advance;
         else
@@ -131,7 +142,8 @@ void StbTextRenderer::drawText(Bitmap& target, int x, int y, const Rect& clip, c
     const Rect c = clip.intersect(Rect{0, 0, target.width(), target.height()});
     int pen = x;
     const int baseline = y + s.ascent;
-    for (unsigned char ch : text) {
+    for (size_t i = 0; i < text.size();) {
+        const int ch = nextGlyph(text, i);
         if (const fonts::PixelGlyph* pg = pixelGlyph(pf, ch)) {
             const uint8_t* mask = pf->masks + pg->mask;
             for (int gy = 0; gy < pg->h; gy++) {
@@ -187,7 +199,8 @@ void StbTextRenderer::drawTextScaled(Bitmap& target, float x, float baseline, fl
     const float fy = baseline - std::floor(baseline);
     const int by = static_cast<int>(std::floor(baseline));
     float pen = x;
-    for (unsigned char ch : text) {
+    for (size_t i = 0; i < text.size();) {
+        const int ch = nextGlyph(text, i);
         // the glyph at pen and, when emboldened, again `wider` to the right (the coverage is
         // the larger of the two)
         int ux0 = 0, uy0 = 0, ux1 = 0, uy1 = 0, bx[2] = {}, gx0[2] = {}, gy0[2] = {}, gw[2] = {}, gh[2] = {};

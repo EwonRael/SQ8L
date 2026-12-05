@@ -992,7 +992,7 @@ def main():
     # a message is centred on cells cleared to 0, not to blanks
     greeting, line = boot.lcd_row(0).strip("\0"), boot.lcd_row(1).strip("\0")
     check("CROSS WAVE SYNTHESIZER" in greeting, f"the first instance greets ({greeting!r})")
-    check(line == ("VERSION " + version.upper()).replace(".", ""),
+    check(line == version.upper().replace(".", ""),
           f"and names the build below it ({line!r})")
     lead = len(boot.lcd_row(1)) - len(boot.lcd_row(1).lstrip("\0"))
     check(lead == 22 - len(line) // 2,

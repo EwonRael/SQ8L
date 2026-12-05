@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "logic/Dialogs.h"
+#include "hd/HdPanel.h"
 
 namespace sq8l::gui {
 
@@ -24,6 +25,16 @@ namespace {
 constexpr int kFormW = 626, kFormH = 430;
 constexpr int kCtlList = 100, kCtlOk = 101, kCtlCancel = 102, kCtlCompare = 103, kCtlBank = 104;
 const char* const kDialogClass = "SQ8LPortV1Dialog";
+
+std::wstring wideText(const std::string& text, UINT codePage) {
+    if (text.empty()) return {};
+    const int size = static_cast<int>(text.size());
+    const int length = MultiByteToWideChar(codePage, 0, text.data(), size, nullptr, 0);
+    if (length <= 0) return {};
+    std::wstring wide(static_cast<size_t>(length), L'\0');
+    MultiByteToWideChar(codePage, 0, text.data(), size, wide.data(), length);
+    return wide;
+}
 
 void appendMenu(HMENU menu, const std::vector<MenuItem>& items) {
     for (const MenuItem& it : items) {
@@ -407,12 +418,79 @@ void PlatformUiWin::showInfo(const std::string& caption, const std::vector<std::
     Impl::Released unlocked(impl_->hooks);
     // A message box sizes itself to its text and only wraps past a width no list of ours comes
     // near, so the lines stay whole. Its OK button is the default one, so Enter closes it.
-    MessageBoxA(impl_->hwnd, text.c_str(), caption.c_str(), MB_OK);
+    MessageBoxW(impl_->hwnd, wideText(text, CP_UTF8).c_str(), wideText(caption, CP_UTF8).c_str(), MB_OK);
 }
 
 void PlatformUiWin::showAbout(const std::string& text) {
+    struct alignas(DWORD) AboutDialog {
+        DLGTEMPLATE dialog;
+        WORD menu = 0;
+        WORD windowClass = 0;
+        WCHAR title[5] = L"SQ8L";
+    } layout{};
+    layout.dialog.style = WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME | DS_CENTER;
+    layout.dialog.cx = 315;
+    layout.dialog.cy = 180;
+    const std::wstring contents = wideText(text, 1252);
+    const auto proc = [](HWND window, UINT message, WPARAM param, LPARAM data) -> INT_PTR {
+        RECT client{};
+        GetClientRect(window, &client);
+        switch (message) {
+        case WM_INITDIALOG: {
+            SetWindowLongPtrW(window, DWLP_USER, data);
+            HWND ok = CreateWindowExW(0, L"BUTTON", L"OK", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
+                                       (client.right - 72) / 2, client.bottom - 35, 72, 24, window,
+                                       reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDOK)), dllInstance(), nullptr);
+            SendMessageW(ok, WM_SETFONT, reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)), TRUE);
+            SendMessageW(window, DM_SETDEFID, IDOK, 0);
+            SetFocus(ok);
+            return FALSE;
+        }
+        case WM_PAINT: {
+            PAINTSTRUCT paint{};
+            HDC dc = BeginPaint(window, &paint);
+            const COLORREF background = GetSysColor(COLOR_BTNFACE);
+            FillRect(dc, &client, GetSysColorBrush(COLOR_BTNFACE));
+            Bitmap logo(hd::kLogoWidth, hd::kLogoHeight,
+                        rgb(GetRValue(background), GetGValue(background), GetBValue(background)));
+            hd::Hd target{logo, {0, 0, logo.width(), logo.height()}};
+            const COLORREF textColor = GetSysColor(COLOR_BTNTEXT);
+            hd::drawLogo(target, 1, 0, 0, rgb(GetRValue(textColor), GetGValue(textColor), GetBValue(textColor)));
+            BITMAPINFO dib{};
+            dib.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+            dib.bmiHeader.biWidth = logo.width();
+            dib.bmiHeader.biHeight = -logo.height();
+            dib.bmiHeader.biPlanes = 1;
+            dib.bmiHeader.biBitCount = 32;
+            SetDIBitsToDevice(dc, (client.right - logo.width()) / 2, 12, logo.width(), logo.height(),
+                              0, 0, 0, logo.height(), logo.pixels().data(), &dib, DIB_RGB_COLORS);
+            const auto* lines = reinterpret_cast<const std::wstring*>(GetWindowLongPtrW(window, DWLP_USER));
+            if (lines) {
+                RECT bounds{8, 12 + hd::kLogoHeight + 12, client.right - 8, client.bottom - 38};
+                const auto oldFont = SelectObject(dc, GetStockObject(DEFAULT_GUI_FONT));
+                SetBkMode(dc, TRANSPARENT);
+                SetTextColor(dc, textColor);
+                DrawTextW(dc, lines->c_str(), -1, &bounds, DT_CENTER | DT_NOPREFIX);
+                SelectObject(dc, oldFont);
+            }
+            EndPaint(window, &paint);
+            return TRUE;
+        }
+        case WM_COMMAND:
+            if (LOWORD(param) != IDOK && LOWORD(param) != IDCANCEL) return FALSE;
+            EndDialog(window, LOWORD(param));
+            return TRUE;
+        case WM_CLOSE:
+            EndDialog(window, IDCANCEL);
+            return TRUE;
+        default:
+            return FALSE;
+        }
+    };
+
     Impl::Released unlocked(impl_->hooks);
-    MessageBoxA(impl_->hwnd, text.c_str(), "SQ8L", MB_OK);
+    DialogBoxIndirectParamW(dllInstance(), &layout.dialog, GetAncestor(impl_->hwnd, GA_ROOT),
+                            proc, reinterpret_cast<LPARAM>(&contents));
 }
 
 }  // namespace sq8l::gui

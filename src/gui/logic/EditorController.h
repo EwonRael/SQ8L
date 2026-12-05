@@ -146,7 +146,8 @@ private:
     // message handlers
     void onTimer();                           // FUN_00483628
     void updateVoices();                      // 0x483804
-    void updateMtsScale();                    // port addition
+    void updateTuningName();
+    void updateTuningMenu();                    // port addition
     void onNotify(uint32_t wParam, int32_t lParam);  // FUN_0048365c
     void settingsChanged();                   // FUN_00483b08
     void refreshAll();                        // FUN_004842d8
@@ -234,6 +235,8 @@ private:
     void saveLibrary();
     void initLibrary();
     void loadBank();
+    void loadScalaTuning();
+    void confirmRemoveScalaTuning();
     void saveBank();
     void initBank();
     void importBank();
@@ -288,7 +291,7 @@ private:
     int midiIn_ = -1, midiOut_ = -1; // +0x4f0 / +0x4f4
     std::string libDir_, sysexDir_;  // +0x4f8 / +0x4fc
     // FileName of the form's TOpenDialog (+0x2fc) / TSaveDialog (+0x300): the last chosen file
-    std::string openFileName_, saveFileName_;
+    std::string openFileName_, saveFileName_, tuningFileName_;
     const Control* lastHint_ = nullptr;  // +0x500
     bool restMouseMenu_ = false;     // +0x504
     bool hideCursor_ = false;        // +0x505 (port)
@@ -335,6 +338,7 @@ private:
     MenuNode* menuZoom_ = nullptr;          // port addition (sub-menu, radio items tagged with the percent)
     MenuNode* menuMts_ = nullptr;           // port addition (sub-menu; carries Enable's checkmark)
     MenuNode* menuMtsEnable_ = nullptr;     // port addition
+    MenuNode* menuLoadedScala_ = nullptr;
     MenuNode* menuMtsCorrect_ = nullptr;    // port addition
     std::string mtsScale_;                  // port addition (last scale name shown)
     MenuNode* menuSynth_[5][4] = {};  // [setting][0 prog, 1.., ..] radio items
