@@ -558,7 +558,7 @@ void PlatformUiMac::showAbout(const std::string& text) {
     hd::drawLogo(target, scale, 0, 0, rgb(255, 255, 255));
     NSBitmapImageRep* rep = [[NSBitmapImageRep alloc]
         initWithBitmapDataPlanes:nullptr pixelsWide:logo.width() pixelsHigh:logo.height()
-        bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES colorSpaceName:NSDeviceRGBColorSpace
+        bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSDeviceRGBColorSpace
         bitmapFormat:NSBitmapFormatAlphaNonpremultiplied bytesPerRow:0 bitsPerPixel:0];
     for (int y = 0; y < logo.height(); ++y) {
         auto* rgba = rep.bitmapData + y * rep.bytesPerRow;
