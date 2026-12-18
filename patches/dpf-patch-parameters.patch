@@ -1,0 +1,190 @@
+Keep SQ8L automation tied to the live patch and deliver CLAP UI edits during parameter flush.
+
+--- a/distrho/src/DistrhoPluginVST3.cpp
++++ b/distrho/src/DistrhoPluginVST3.cpp
+@@ -750,4 +750,11 @@
+         float value = ranges.getUnnormalizedValue(normalized);
+ 
++        // Patch selection and editor operations can change the engine's value directly.
++       #ifdef DISTRHO_PLUGIN_PATCH_PARAMETERS
++        const float previous = fPlugin.getParameterValue(index);
++       #else
++        const float previous = fCachedParameterValues[kVst3InternalParameterBaseCount + index];
++       #endif
++
+         // convert as needed as check for changes
+         if (hints & kParameterIsBoolean)
+@@ -756,5 +763,5 @@
+             const bool isHigh = value > midRange;
+ 
+-            if (isHigh == (fCachedParameterValues[kVst3InternalParameterBaseCount + index] > midRange))
++            if (isHigh == (previous > midRange))
+                 return;
+ 
+@@ -765,5 +772,5 @@
+             const int ivalue = d_roundToInt(value);
+ 
+-            if (d_roundToInt(fCachedParameterValues[kVst3InternalParameterBaseCount + index]) == ivalue)
++            if (d_roundToInt(previous) == ivalue)
+                 return;
+ 
+@@ -773,5 +780,5 @@
+         {
+             // deal with low resolution of some hosts, which convert double to float internally and lose precision
+-            if (std::abs(ranges.getNormalizedValue(static_cast<double>(fCachedParameterValues[kVst3InternalParameterBaseCount + index])) - normalized) < 0.0000001)
++            if (std::abs(ranges.getNormalizedValue(static_cast<double>(previous)) - normalized) < 0.0000001)
+                 return;
+         }
+@@ -2178,5 +2185,9 @@
+         DISTRHO_SAFE_ASSERT_UINT2_RETURN(index < fParameterCount, index, fParameterCount, 0.0);
+ 
++       #ifdef DISTRHO_PLUGIN_PATCH_PARAMETERS
++        return _getNormalizedParameterValue(index, fPlugin.getParameterValue(index));
++       #else
+         return _getNormalizedParameterValue(index, fCachedParameterValues[kVst3InternalParameterBaseCount + index]);
++       #endif
+     }
+ 
+--- a/distrho/src/DistrhoPluginCLAP.cpp
++++ b/distrho/src/DistrhoPluginCLAP.cpp
+@@ -107,5 +107,5 @@
+         ~Queue()
+         {
+-            delete[] events;
++            std::free(events);
+         }
+ 
+@@ -646,4 +646,5 @@
+         };
+         fEventQueue.addEventFromUI(ev);
++        requestParameterFlush();
+     }
+ 
+@@ -660,4 +661,13 @@
+         };
+         fEventQueue.addEventFromUI(ev);
++        requestParameterFlush();
++    }
++
++    void requestParameterFlush() const
++    {
++        const clap_host_params_t* const params = static_cast<const clap_host_params_t*>(
++            fHost->get_extension(fHost, CLAP_EXT_PARAMS));
++        if (params != nullptr && params->request_flush != nullptr)
++            params->request_flush(fHost);
+     }
+ 
+@@ -859,12 +869,8 @@
+     }
+ 
+-    bool process(const clap_process_t* const process)
+-    {
+-       #if DISTRHO_PLUGIN_WANT_MIDI_INPUT
+-        fMidiEventCount = 0;
+-       #endif
+-
+        #if DISTRHO_PLUGIN_HAS_UI
+-        if (const clap_output_events_t* const outputEvents = process->out_events)
++    void sendParameterEdits(const clap_output_events_t* const outputEvents, const uint32_t frameOffset)
++    {
++        if (outputEvents != nullptr)
+         {
+             const RecursiveMutexTryLocker crmtl(fEventQueue.lock);
+@@ -874,6 +880,6 @@
+                 // reuse the same struct for gesture and parameters, they are compatible up to where it matters
+                 clap_event_param_value_t clapEvent = {
+-                    { 0, 0, 0, 0, CLAP_EVENT_IS_LIVE },
+-                    0, nullptr, 0, 0, 0, 0, 0.0
++                    { 0, frameOffset, 0, 0, CLAP_EVENT_IS_LIVE },
++                    0, nullptr, -1, -1, -1, -1, 0.0
+                 };
+ 
+@@ -899,5 +905,7 @@
+                         clapEvent.param_id = event.index;
+                         clapEvent.value = event.value;
++                       #ifndef DISTRHO_PLUGIN_PATCH_PARAMETERS
+                         fPlugin.setParameterValue(event.index, event.value);
++                       #endif
+                         break;
+                     default:
+@@ -911,5 +919,13 @@
+             }
+         }
+-       #endif
++    }
++       #endif
++
++    bool process(const clap_process_t* const process)
++    {
++       #if DISTRHO_PLUGIN_WANT_MIDI_INPUT
++        fMidiEventCount = 0;
++       #endif
++
+ 
+        #if DISTRHO_PLUGIN_WANT_TIMEPOS
+@@ -1189,4 +1205,8 @@
+             d_strncpy(info->name, fPlugin.getParameterName(index), CLAP_NAME_SIZE);
+ 
++           #ifdef DISTRHO_PLUGIN_PATCH_PARAMETERS
++            if (groupId != kPortGroupNone)
++                d_strncpy(info->module, fPlugin.getPortGroupById(groupId).name, CLAP_PATH_SIZE);
++           #else
+             uint wrtn;
+             if (groupId != kPortGroupNone)
+@@ -1204,4 +1224,5 @@
+ 
+             d_strncpy(info->module + wrtn, fPlugin.getParameterSymbol(index), CLAP_PATH_SIZE - wrtn);
++           #endif
+             break;
+         }
+@@ -1298,4 +1319,8 @@
+         }
+ 
++       #if DISTRHO_PLUGIN_HAS_UI
++        sendParameterEdits(out, frameOffset);
++       #endif
++
+         if (out != nullptr)
+         {
+@@ -1365,4 +1390,6 @@
+     void setParameterValueFromEvent(const clap_event_param_value_t* const event)
+     {
++        if (event->param_id >= fCachedParameters.numParams)
++            return;
+         fCachedParameters.values[event->param_id] = event->value;
+         fCachedParameters.changed[event->param_id] = true;
+--- a/distrho/src/DistrhoPluginAU.cpp
++++ b/distrho/src/DistrhoPluginAU.cpp
+@@ -1613,6 +1613,8 @@
+                 DISTRHO_SAFE_ASSERT_RETURN(std::isfinite(value), kAudioUnitErr_InvalidParameterValue);
+ 
++               #ifndef DISTRHO_PLUGIN_PATCH_PARAMETERS
+                 if (d_isEqual(fLastParameterValues[inElement], value))
+                     return noErr;
++               #endif
+ 
+                 fLastParameterValues[inElement] = value;
+@@ -1811,5 +1813,9 @@
+         DISTRHO_SAFE_ASSERT_RETURN(std::isfinite(value), kAudioUnitErr_InvalidParameterValue);
+ 
++       #ifdef DISTRHO_PLUGIN_PATCH_PARAMETERS
++        if (d_isNotEqual(fPlugin.getParameterValue(param), value))
++       #else
+         if (d_isNotEqual(fLastParameterValues[param], value))
++       #endif
+         {
+             fLastParameterValues[param] = value;
+--- a/distrho/src/DistrhoPluginLV2.cpp
++++ b/distrho/src/DistrhoPluginLV2.cpp
+@@ -114,5 +114,11 @@
+             {
+                 fPortControls[i] = nullptr;
++               #ifdef DISTRHO_PLUGIN_PATCH_PARAMETERS
++                // Hosts initialize new ports to their declared defaults when opening an
++                // older session. The restored patch supplies the values for those ports.
++                fLastControlValues[i] = fPlugin.getParameterDefault(i);
++               #else
+                 fLastControlValues[i] = fPlugin.getParameterValue(i);
++               #endif
+             }
+         }

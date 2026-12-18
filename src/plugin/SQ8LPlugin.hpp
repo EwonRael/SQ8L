@@ -9,6 +9,7 @@
 #include "DistrhoPlugin.hpp"
 #include "MtsEspTuning.h"
 #include "SQ8LVersion.h"
+#include "ScalaTuning.h"
 #include "SharedLibrary.h"
 #include "Synth.h"
 
@@ -29,8 +30,14 @@ public:
   std::recursive_mutex &engineMutex() { return mutex_; }
   sq8l::Synth &synth() { return synth_; }
   sq8l::Settings &settings() { return *shared_.settings; }
-  // (port) The connected MTS-ESP master's scale name, empty when there is none.
-  const std::string &mtsScaleName() const { return mts_.scaleName(); }
+  const std::string& tuningName() const;
+  bool hasScalaTuning() const { return scala_.snapshot.active(); }
+  const sq8l::ScalaTuning& scalaTuning() const { return scala_; }
+  std::string loadScalaTuning(bool mapping, std::string fileName, std::string data);
+  void clearScalaTuning() {
+    scala_ = {};
+    synth_.setMtsEnabled(false);
+  }
   // Editor notifications from the master (CSynth 0x487bb8: WM_APP+3 posted to
   // the form), queued under the engine lock and drained by the editor.
   struct EditorMessage {
@@ -51,6 +58,12 @@ public:
     editorMessages_.push_back(
         {(static_cast<uint32_t>(b) << 16) | (static_cast<uint32_t>(a) & 0xFFFF),
          c});
+  }
+
+  bool takeAutomationRefresh() {
+    const bool refresh = automationRefresh_;
+    automationRefresh_ = false;
+    return refresh;
   }
 
   // ---- VST2 program semantics of the original (CSynth
@@ -76,6 +89,10 @@ protected:
   const char *getHomePage() const override { return "" /* "https://www.kvraudio.com/product/sq8l-by-siegfried-kullmann" */ ; }
   uint32_t getVersion() const override { return d_version(sq8l::kVersionMajor, sq8l::kVersionMinor, sq8l::kVersionPatch); }
 
+  void initParameter(uint32_t index, Parameter& parameter) override;
+  void initPortGroup(uint32_t groupId, PortGroup& group) override;
+  float getParameterValue(uint32_t index) const override;
+  void setParameterValue(uint32_t index, float value) override;
   void initProgramName(uint32_t index, String &name) override;
   void loadProgram(uint32_t index) override;
   void initState(uint32_t index, State &state) override;
@@ -97,11 +114,13 @@ private:
   }();
   mutable std::recursive_mutex mutex_;
   sq8l::SharedLibrary::Handle shared_;
-  // (port) MTS-ESP: declared before synth_, which is handed a pointer to its
-  // snapshot.
+  // Snapshots must outlive the synth that reads them.
   sq8l::MtsEspTuning mts_;
+  sq8l::ScalaTuning scala_;
+  bool rawVst2State_ = false;
   sq8l::Synth synth_;
   std::vector<sq8l::RawMidiEvent> events_;
+  bool automationRefresh_ = false;
 
   // (port, issue #42) The song position for the LFOs' tempo sync, in quarter notes, NaN
   // when there is none. bbtStyle_ is how this binary's format wrapper built the bar, beat

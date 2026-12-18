@@ -129,19 +129,19 @@ struct Hd {
     // horizontal coverage per span. This avoids testing every 4x4 subsample against every
     // edge and keeps the same non-zero winding result.
     template <class Poly>
-    void polygons(const Poly* polys, int count, Color c, float scale = 1.f) {
+    void polygons(const Poly* polys, int count, Color c, float scale = 1.f, float dx = 0.f, float dy = 0.f) {
         if (count <= 0) return;
         struct Edge {
             float x0, y0, x1, y1;
         };
         std::vector<Edge> edges;
-        float x0 = polys[0].pts[0].first * scale, y0 = polys[0].pts[0].second * scale;
+        float x0 = polys[0].pts[0].first * scale + dx, y0 = polys[0].pts[0].second * scale + dy;
         float x1 = x0, y1 = y0;
         for (int k = 0; k < count; k++) {
             const auto& p = polys[k];
             for (int i = 0, j = p.n - 1; i < p.n; j = i++) {
-                const float xi = p.pts[i].first * scale, yi = p.pts[i].second * scale;
-                const float xj = p.pts[j].first * scale, yj = p.pts[j].second * scale;
+                const float xi = p.pts[i].first * scale + dx, yi = p.pts[i].second * scale + dy;
+                const float xj = p.pts[j].first * scale + dx, yj = p.pts[j].second * scale + dy;
                 x0 = std::min(x0, xi), y0 = std::min(y0, yi);
                 x1 = std::max(x1, xi), y1 = std::max(y1, yi);
                 if (yi != yj) edges.push_back({xi, yi, xj, yj});

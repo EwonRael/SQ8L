@@ -25,6 +25,7 @@
 #include "DistrhoUI.hpp"
 #include "EditorView.h"
 #include "SQ8LPlugin.hpp"
+#include "Automation.hpp"
 #include "hd/HdRenderer.h"
 #include "logic/EditorController.h"
 #include "logic/EditorHost.h"
@@ -85,8 +86,39 @@ bool primaryMouseButtonDown() {
 // edit buffer pointers, the global sound library and CplugConfig).
 class PluginEditorHost final : public sq8l::gui::EditorHost {
 public:
-    explicit PluginEditorHost(SQ8LPlugin& p) : p_(p) {}
+    PluginEditorHost(SQ8LPlugin& p, UI& ui) : p_(p), ui_(ui) {}
     void setController(sq8l::gui::EditorController* c) { controller_ = c; }
+
+    void editParameter(int field, bool started) override {
+        const int index = sq8l::automationIndex(field);
+        if (index < 0) return;
+        activeParameter_ = started ? index : -1;
+        automationEvents_.push_back({index, started ? Edit::Begin : Edit::End, 0});
+    }
+
+    void parameterEdited(int field, int previous, int raw) override {
+        const int index = sq8l::automationIndex(field);
+        if (index < 0) return;
+        const auto& p = sq8l::kAutomation[index];
+        const int value = p.value(raw);
+        if (value == p.value(previous)) return;
+        const bool singleEdit = index != activeParameter_;
+        if (singleEdit) automationEvents_.push_back({index, Edit::Begin, 0});
+        automationEvents_.push_back({index, Edit::Value, value});
+        if (singleEdit) automationEvents_.push_back({index, Edit::End, 0});
+    }
+
+    // Host callbacks may take format locks or call back into the plugin.
+    void sendAutomationEvents() {
+        std::vector<AutomationEvent> events;
+        events.swap(automationEvents_);
+        for (const auto& event : events) {
+            if (event.edit == Edit::Value)
+                ui_.setParameterValue(event.index, event.value);
+            else
+                ui_.editParameter(event.index, event.edit == Edit::Begin);
+        }
+    }
 
     sq8l::EditBuffer& editBuffer() override { return p_.synth().editBuffer(); }
     sq8l::SoundLibrary& library() override { return p_.synth().library(); }
@@ -139,8 +171,14 @@ public:
     void setPageMemory(bool on) override { p_.synth().setPageMemory(on); }
     const sq8l::EditorPlace& editorPlace() override { return p_.synth().editorPlace(); }
     void setEditorPlace(const sq8l::EditorPlace& place) override { p_.synth().setEditorPlace(place); }
-    // The scale name of the connected master, refreshed per audio block.
-    std::string mtsScaleName() override { return p_.mtsScaleName(); }
+    std::string tuningName() override { return p_.tuningName(); }
+    bool hasScalaTuning() override { return p_.hasScalaTuning(); }
+    std::string scalaFileName() override { return p_.scalaTuning().scaleFile; }
+    std::string mappingFileName() override { return p_.scalaTuning().mappingFile; }
+    std::string loadScalaTuning(bool mapping, std::string name, std::string data) override {
+        return p_.loadScalaTuning(mapping, std::move(name), std::move(data));
+    }
+    void clearScalaTuning() override { p_.clearScalaTuning(); }
 
     // (engine lock held) The host reads the value back with getState when it saves; the port
     // does not notify it of edits, like every other edit the editor makes.
@@ -176,6 +214,15 @@ public:
 
 private:
     SQ8LPlugin& p_;
+    UI& ui_;
+    enum class Edit { Begin, Value, End };
+    struct AutomationEvent {
+        int index;
+        Edit edit;
+        int value;
+    };
+    std::vector<AutomationEvent> automationEvents_;
+    int activeParameter_ = -1;
     sq8l::gui::EditorController* controller_ = nullptr;
 };
 
@@ -186,19 +233,21 @@ public:
     SQ8LUI()
         : UI(EditorView::kWidth, EditorView::kHeight),
           plugin_(*static_cast<SQ8LPlugin*>(getPluginInstancePointer())),
-          host_(plugin_),
+          host_(plugin_, *this),
           view_(std::make_unique<EditorView>()),
           frame_(EditorView::kWidth, EditorView::kHeight) {
-        // Resizable from the original's size up, aspect ratio kept (OPTIONS -> Zoom or the
-        // host's window handle); opens at the size last chosen ([port] zoom in SQ8L.ini).
+        // Resizable from the original's size up (OPTIONS -> Zoom or the host's window handle);
+        // opens at the size last chosen ([port] zoom in SQ8L.ini). The window may be any aspect
+        // ratio (some Linux WMs ignore the aspect hint) — the editor is letterboxed at its own
+        // aspect ratio inside it, never stretched.
         const double scale = getScaleFactor();
         setGeometryConstraints(static_cast<uint>(EditorView::kWidth * scale),
-                               static_cast<uint>(EditorView::kHeight * scale), true, false);
+                               static_cast<uint>(EditorView::kHeight * scale), false, false);
         zoom_ = plugin_.settings().zoomPercent();
         setSize(static_cast<uint>(EditorView::kWidth * scale * zoom_ / 100.0 + 0.5),
                 static_cast<uint>(EditorView::kHeight * scale * zoom_ / 100.0 + 0.5));
         host_.currentZoom = [this] { return zoom_; };
-        host_.applyZoom = [this](int percent) { setZoom(percent); };
+        host_.applyZoom = [this](int percent) { pendingZoom_ = percent; };
         rgb_.resize(static_cast<size_t>(EditorView::kWidth) * EditorView::kHeight * 3);
         updateTextScale();
         view_->setTextRenderer(&text_);
@@ -332,6 +381,12 @@ protected:
             repaint();
             return;
         }
+        // Let the menu callback unwind before negotiating a resize with the host.
+        if (pendingZoom_ != 0) {
+            const int percent = pendingZoom_;
+            pendingZoom_ = 0;
+            setZoom(percent);
+        }
         const auto now = std::chrono::steady_clock::now();
         // The resize preview lasts while the mouse button is held. Check its real state on
         // every idle: the release ends the drag and asks for the one full render at the final
@@ -371,8 +426,9 @@ protected:
             view_->render(frame_);
             hdRenderer_.capture(*view_);
         }
+        const Fit fit = fitRect(W, H);
         overlayShown_ = drawn_ && drawn_->hasOverlay();
-        if (displayHd(W, H)) return;
+        if (displayHd(W, H, fit)) return;
         hdValid_ = false;
         if (drawn_ && drawn_->hasOverlay()) {  // drawn menus and dialogs over the editor
             overlay_ = frame_;
@@ -384,12 +440,12 @@ protected:
         if (!texture_) createTexture();
         // Debugging aid: SQ8L_UI_FRAME=/path/frame.ppm keeps the last frame shown (with overlays).
         saveFrame(EditorView::kWidth, EditorView::kHeight, rgb_);
-        // Sharp scaling: the frame is enlarged with nearest neighbour to the integer multiple k
-        // that covers the window, then filtered down to the window size. Pixels stay crisp
-        // and even at any size; at an exact multiple the frame is drawn with nearest only.
-        int k = static_cast<int>(std::ceil(std::max(W / double(EditorView::kWidth), H / double(EditorView::kHeight)) - 1e-6));
+        // Sharp scaling: enlarge to the integer multiple k that covers the fitted editor rect,
+        // then filter down to it. Pixels stay crisp and even at any size; at an exact multiple
+        // the frame is drawn with nearest only. The window may be letterboxed (wrong aspect).
+        int k = static_cast<int>(std::ceil(std::max(fit.w / double(EditorView::kWidth), fit.h / double(EditorView::kHeight)) - 1e-6));
         k = std::max(1, std::min(k, 6));
-        const bool exact = W == EditorView::kWidth * k && H == EditorView::kHeight * k;
+        const bool exact = fit.w == EditorView::kWidth * k && fit.h == EditorView::kHeight * k;
         const int texK = exact ? 1 : k;
         const bool changed = rgb_ != shown_;
         if (changed) shown_ = rgb_;
@@ -411,17 +467,35 @@ protected:
         drawTexture(W, H);
     }
 
-    // HD graphics (src/gui/hd): the editor drawn at the window's size, redrawn where the
+    struct Fit {
+        int x = 0, y = 0, w = EditorView::kWidth, h = EditorView::kHeight;
+    };
+
+    // Largest editor-aspect rect that fits in the window, centered. The window may be any
+    // aspect (letterboxed on Linux WMs that ignore the aspect hint); the editor is drawn at
+    // the right aspect ratio and the rest is left black.
+    Fit fitRect(int W, int H) const {
+        const double s = std::min(W / double(EditorView::kWidth), H / double(EditorView::kHeight));
+        Fit f;
+        f.w = std::max(1, static_cast<int>(std::lround(EditorView::kWidth * s)));
+        f.h = std::max(1, static_cast<int>(std::lround(EditorView::kHeight * s)));
+        f.x = (W - f.w) / 2;
+        f.y = (H - f.h) / 2;
+        return f;
+    }
+
+    // HD graphics (src/gui/hd): the editor drawn at the fitted editor size, redrawn where the
     // classic frame changed and uploaded 1:1, with the drawn menus and dialogs (Linux) over it
-    // at the same size. False when the window is larger than the largest texture (the classic
-    // frame is shown then).
-    bool displayHd(int W, int H) {
+    // at the same size. The window may be letterboxed (wrong aspect); the texture is sized to
+    // the fitted rect, never larger. False when that is larger than the largest texture (the
+    // classic frame is shown then).
+    bool displayHd(int W, int H, const Fit& fit) {
         using sq8l::gui::HdRenderer;
         using sq8l::gui::Rect;
         if (!maxTexture_) glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTexture_);
-        const double S = W / double(EditorView::kWidth);
-        const int w = static_cast<int>(std::lround(EditorView::kWidth * S));
-        const int h = static_cast<int>(std::lround(EditorView::kHeight * S));
+        const int w = fit.w;
+        const int h = fit.h;
+        const double S = w / double(EditorView::kWidth);
         if (w > maxTexture_ || h > maxTexture_) return false;
         if (!texture_) createTexture();
         const bool full = !hdValid_ || hdOut_.width() != w || hdOut_.height() != h;
@@ -517,16 +591,23 @@ protected:
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     }
 
-    // The texture over the whole window.
+    // The texture at the editor's aspect ratio, centered in the window; the rest is black.
     void drawTexture(int W, int H) {
-        const float w = static_cast<float>(W), h = static_cast<float>(H);
+        const Fit f = fitRect(W, H);
+        glViewport(0, 0, W, H);
+        glDisable(GL_SCISSOR_TEST);
+        glClearColor(0.f, 0.f, 0.f, 1.f);
+        glClear(GL_COLOR_BUFFER_BIT);
+
+        const float x0 = static_cast<float>(f.x), y0 = static_cast<float>(f.y);
+        const float x1 = static_cast<float>(f.x + f.w), y1 = static_cast<float>(f.y + f.h);
         glEnable(GL_TEXTURE_2D);
         glColor4f(1, 1, 1, 1);
         glBegin(GL_QUADS);
-        glTexCoord2f(0, 0); glVertex2f(0, 0);
-        glTexCoord2f(1, 0); glVertex2f(w, 0);
-        glTexCoord2f(1, 1); glVertex2f(w, h);
-        glTexCoord2f(0, 1); glVertex2f(0, h);
+        glTexCoord2f(0, 0); glVertex2f(x0, y0);
+        glTexCoord2f(1, 0); glVertex2f(x1, y0);
+        glTexCoord2f(1, 1); glVertex2f(x1, y1);
+        glTexCoord2f(0, 1); glVertex2f(x0, y1);
         glEnd();
         glDisable(GL_TEXTURE_2D);
         glBindTexture(GL_TEXTURE_2D, 0);
@@ -574,9 +655,10 @@ protected:
             resizePreview_ = false;
             hdValid_ = false;
         }
+        const Fit f = fitRect(static_cast<int>(ev.size.getWidth()), static_cast<int>(ev.size.getHeight()));
         const double base = EditorView::kWidth * getScaleFactor();
         const int z = std::max(sq8l::Settings::kMinZoom,
-                               std::min(sq8l::Settings::kMaxZoom, static_cast<int>(ev.size.getWidth() * 100.0 / base + 0.5)));
+                               std::min(sq8l::Settings::kMaxZoom, static_cast<int>(f.w * 100.0 / base + 0.5)));
         if (z == zoom_) return;
         zoom_ = z;
         if (controller_) {
@@ -827,17 +909,16 @@ private:
     }
 
     void updateTextScale() {
-        text_.setBitmapEnabled(getWidth() == EditorView::kWidth && getHeight() == EditorView::kHeight);
+        const Fit fit = fitRect(static_cast<int>(getWidth()), static_cast<int>(getHeight()));
+        text_.setBitmapEnabled(fit.w == EditorView::kWidth && fit.h == EditorView::kHeight);
     }
 
     // OPTIONS -> Zoom: resize the window (the host may adjust) and remember the choice.
     void setZoom(int percent) {
         percent = std::max(sq8l::Settings::kMinZoom, std::min(sq8l::Settings::kMaxZoom, percent));
-        const double scale = getScaleFactor();
-        setSize(static_cast<uint>(EditorView::kWidth * scale * percent / 100.0 + 0.5),
-                static_cast<uint>(EditorView::kHeight * scale * percent / 100.0 + 0.5));
         zoom_ = percent;
-        plugin_.settings().zoom = percent;
+        askHostForSize();
+        plugin_.settings().zoom = zoom_;
         sq8l::SharedLibrary::saveSettings();
     }
 
@@ -952,6 +1033,8 @@ private:
 
     // Post the master's queued notifications to the editor (engine lock held).
     void deliverNotifications() {
+        if (plugin_.takeAutomationRefresh())
+            controller_->refreshAutomatedControls();
         for (const auto& m : plugin_.takeEditorMessages()) {
             if (probeLevel() > 0) std::fprintf(stderr, "[sq8l-ui] notify %#x %d\n", m.wParam, m.lParam);
             controller_->post(sq8l::gui::kMsgNotify, m.wParam, m.lParam);
@@ -965,11 +1048,18 @@ private:
         ~Engine() { ui.releaseEngine(); }
     };
     void acquireEngine() { plugin_.engineMutex().lock(); ++depth_; }
-    void releaseEngine() { --depth_; plugin_.engineMutex().unlock(); }
+    void releaseEngine() {
+        --depth_;
+        plugin_.engineMutex().unlock();
+        if (depth_ == 0) host_.sendAutomationEvents();
+    }
 
     void toForm(double px, double py, int& x, int& y) const {
-        x = static_cast<int>(px * EditorView::kWidth / static_cast<double>(getWidth()));
-        y = static_cast<int>(py * EditorView::kHeight / static_cast<double>(getHeight()));
+        const Fit f = fitRect(static_cast<int>(getWidth()), static_cast<int>(getHeight()));
+        x = static_cast<int>(std::lround((px - f.x) * EditorView::kWidth / static_cast<double>(f.w)));
+        y = static_cast<int>(std::lround((py - f.y) * EditorView::kHeight / static_cast<double>(f.h)));
+        x = std::max(0, std::min(EditorView::kWidth - 1, x));
+        y = std::max(0, std::min(EditorView::kHeight - 1, y));
     }
 
     static uint32_t bit(MouseButton b) {
@@ -1130,6 +1220,7 @@ private:
     std::vector<uint8_t> shown_;   // the frame in the texture (skip uploads when unchanged)
     std::vector<uint8_t> scaled_;  // the frame enlarged k times (sharp scaling)
     int textureK_ = 0;
+    int pendingZoom_ = 0;
     int zoom_ = 100;               // window size in percent (OPTIONS -> Zoom)
     // How far the window has got towards showing at the stored zoom, see askHostForSize.
     enum class Opening {

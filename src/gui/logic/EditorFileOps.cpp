@@ -1,5 +1,6 @@
 // FILE menu, SEND/REQ and the MIDI port selection of TplugEditForm (unit plugEdit
 // 0x48532c..0x486e8c).
+#include <cctype>
 #include <cstring>
 
 #include "Dialogs.h"
@@ -128,6 +129,61 @@ void EditorController::loadBank() {  // menu_loadBankClick
         showMessage("** Bank loaded **");
     else
         ui_.messageBox("Could not load file.", "Error", kMbOk);
+}
+
+void EditorController::loadScalaTuning() {
+    FileDialogRequest rq;
+    rq.initialDir = initialDir(libDir_);
+    rq.fileName = tuningFileName_;
+    const auto slash = tuningFileName_.find_last_of("\\/");
+    if (slash != std::string::npos) rq.initialDir = tuningFileName_.substr(0, slash + 1);
+    rq.filter = "Scala file or keyboard mapping (*.scl; *.kbm)|*.scl;*.kbm";
+    std::string path;
+    if (!ui_.fileDialog(rq, path)) return;
+
+    const size_t dot = path.find_last_of('.');
+    std::string extension = dot == std::string::npos ? "" : path.substr(dot);
+    for (char& c : extension)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (extension != ".scl" && extension != ".kbm") {
+        ui_.messageBox("Select a Scala file (.scl) or keyboard mapping (.kbm).", "Error", kMbOk);
+        return;
+    }
+
+    std::vector<uint8_t> data;
+    if (!ui_.readFile(path, data)) {
+        ui_.messageBox("Could not read tuning file.", "Error", kMbOk);
+        return;
+    }
+
+    const size_t pathSlash = path.find_last_of("\\/");
+    const std::string name = pathSlash == std::string::npos ? path : path.substr(pathSlash + 1);
+    const std::string error = host_.loadScalaTuning(extension == ".kbm", name, {data.begin(), data.end()});
+    if (!error.empty()) {
+        ui_.messageBox(error, "Could not load tuning", kMbOk);
+        return;
+    }
+    tuningFileName_ = path;
+    updateTuningMenu();
+    updateTuningName();
+}
+
+void EditorController::confirmRemoveScalaTuning() {
+    const std::string scale = host_.scalaFileName();
+    const std::string mapping = host_.mappingFileName();
+    std::string files;
+    if (!scale.empty()) files = "the Scala file \"" + scale + "\"";
+    if (!mapping.empty()) {
+        if (!files.empty()) files += " and ";
+        files += "the keyboard mapping \"" + mapping + "\"";
+    }
+    if (files.empty()) files = "the loaded tuning";
+    if (ui_.messageBox("Remove " + files + " and return to the default tuning?",
+                       "Reset tuning", kMbYesNo) != kIdYes)
+        return;
+    host_.clearScalaTuning();
+    updateTuningMenu();
+    updateTuningName();
 }
 
 void EditorController::saveBank() {  // menu_saveBankClick

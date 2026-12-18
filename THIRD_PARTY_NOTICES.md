@@ -8,7 +8,8 @@ The SQ8L port uses the following third-party components. Their licence texts fol
 | [pugl](https://gitlab.com/lv2/pugl), David Robillard (bundled with DPF) | windowing | ISC |
 | [vst2sdk](https://github.com/Xaymar/vst2sdk), Michael Fabian 'Xaymar' Dirks (bundled with DPF) | clean-room VST2 interface | BSD-3-Clause |
 | [CORE-MATH](https://core-math.gitlabpages.inria.fr/) | correctly rounded exp/log/sin/cos/tan | MIT |
-| [MTS-ESP](https://github.com/ODDSound/MTS-ESP) client, ODDSound Ltd. | microtuning (OPTIONS -> MTS-ESP) | 0BSD |
+| [MTS-ESP](https://github.com/ODDSound/MTS-ESP) client, ODDSound Ltd. | microtuning (OPTIONS -> Alternative Tunings) | 0BSD |
+| [Surge Synth Team Tuning Library](https://github.com/surge-synthesizer/tuning-library) | Scala scale and keyboard mapping import | [MIT](third_party/surge-tuning/LICENSE.md) |
 | [stb_truetype](https://github.com/nothings/stb), Sean Barrett | font rasterizer | MIT / Public domain |
 | [Liberation Sans](https://github.com/liberationfonts/liberation-fonts) 1.07.5 regular bitmap, 2.1.5 regular, italic and bold italic outlines | editor text, HD panel labels | bitmap source: Liberation Font License; outlines: SIL Open Font License 1.1 |
 
@@ -28,6 +29,18 @@ SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL D
 ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF
 CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE
 OR PERFORMANCE OF THIS SOFTWARE.
+
+## Surge Synth Team Tuning Library — MIT
+
+The vendored headers are from commit `d6fcc08f938cc2ad812b82f83e59e2b4070afdb7`.
+
+Copyright 2019-2020, Paul Walker
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## DPF — ISC
 

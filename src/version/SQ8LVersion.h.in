@@ -4,6 +4,7 @@
 namespace sq8l {
 
 constexpr const char* kVersion = "@SQ8L_VERSION@";
+constexpr const char* kDisplayVersion = "SQ8L v@SQ8L_NUMBER@@SQ8L_DISPLAY_SUFFIX@";
 
 constexpr int kVersionMajor = @SQ8L_VERSION_MAJOR@;
 constexpr int kVersionMinor = @SQ8L_VERSION_MINOR@;

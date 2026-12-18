@@ -12,6 +12,12 @@ namespace sq8l::gui::hd {
 // Draw the panel at S window pixels per form pixel over hd.clip.
 void drawPanel(Hd& hd, float S, TextRenderer& text);
 
+// The panel artwork's logo, at its original size in form pixels.
+inline constexpr Color kLogoColor = rgb(147, 145, 168);
+inline constexpr int kLogoWidth = 75;
+inline constexpr int kLogoHeight = 17;
+void drawLogo(Hd& hd, float scale, float x, float y, Color color = kLogoColor);
+
 // The grain of the original's surfaces at form point (x, y): levels, standard deviation 1.65,
 // about a form pixel in size, the same at every scale (also used on the buttons).
 float grain(float x, float y);

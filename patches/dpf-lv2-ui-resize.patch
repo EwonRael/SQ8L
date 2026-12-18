@@ -1,0 +1,139 @@
+diff --git a/distrho/src/DistrhoPluginLV2export.cpp b/distrho/src/DistrhoPluginLV2export.cpp
+index dd5cc92a..d0bcfbd1 100644
+--- a/distrho/src/DistrhoPluginLV2export.cpp
++++ b/distrho/src/DistrhoPluginLV2export.cpp
+@@ -164,6 +164,7 @@ static constexpr const char* const lv2ManifestUiOptionalFeatures[] = {
+     "ui:noUserResize",
+    #endif
+     "ui:parent",
++    "ui:resize",
+     "ui:touch",
+   #endif
+     "ui:requestValue",
+diff --git a/distrho/src/DistrhoUILV2.cpp b/distrho/src/DistrhoUILV2.cpp
+index 7f5e414c..9013070d 100644
+--- a/distrho/src/DistrhoUILV2.cpp
++++ b/distrho/src/DistrhoUILV2.cpp
+@@ -16,6 +16,10 @@
+ 
+ #include "DistrhoUIInternal.hpp"
+ 
++#if defined(DISTRHO_OS_LINUX) && defined(HAVE_X11)
++# include <dlfcn.h>
++#endif
++
+ #include "../extra/String.hpp"
+ 
+ #include "lv2/atom.h"
+@@ -49,9 +53,6 @@ static constexpr const setStateFunc setStateCallback = nullptr;
+ static constexpr const sendNoteFunc sendNoteCallback = nullptr;
+ #endif
+ 
+-// unwanted in LV2, resize extension is deprecated and hosts can do it without extensions
+-static constexpr const setSizeFunc setSizeCallback = nullptr;
+-
+ // --------------------------------------------------------------------------------------------------------------------
+ 
+ template <class LV2F>
+@@ -66,6 +67,52 @@ static const LV2F* getLv2Feature(const LV2_Feature* const* features, const char*
+     return nullptr;
+ }
+ 
++#if defined(DISTRHO_OS_LINUX) && defined(HAVE_X11)
++static void resizeSuilWindow(const LV2UI_Resize& resize, int width, int height)
++{
++    // Suil's GTK2 callback queues a widget size request. GTK2's explicit minimum
++    // can override that request, and a smaller requisition does not shrink a
++    // resizable toplevel. Resize the GTK window explicitly for this wrapper.
++    Dl_info info{};
++    if (!dladdr(reinterpret_cast<void*>(resize.ui_resize), &info) || !info.dli_fname)
++        return;
++
++    const char* const slash = std::strrchr(info.dli_fname, '/');
++    if (std::strcmp(slash != nullptr ? slash + 1 : info.dli_fname, "libsuil_x11_in_gtk2.so") != 0)
++        return;
++
++    void* const library = dlopen(info.dli_fname, RTLD_LAZY | RTLD_NOLOAD);
++    if (library == nullptr)
++        return;
++
++    struct Allocation { int x, y, width, height; };
++    using GetToplevel = void* (*)(void*);
++    using GetAllocation = void (*)(void*, Allocation*);
++    using GetType = size_t (*)();
++    using IsA = int (*)(void*, size_t);
++    using WindowResize = void (*)(void*, int, int);
++    const auto getToplevel = reinterpret_cast<GetToplevel>(dlsym(library, "gtk_widget_get_toplevel"));
++    const auto getAllocation = reinterpret_cast<GetAllocation>(dlsym(library, "gtk_widget_get_allocation"));
++    const auto windowType = reinterpret_cast<GetType>(dlsym(library, "gtk_window_get_type"));
++    const auto isA = reinterpret_cast<IsA>(dlsym(library, "g_type_check_instance_is_a"));
++    const auto windowResize = reinterpret_cast<WindowResize>(dlsym(library, "gtk_window_resize"));
++
++    if (getToplevel && getAllocation && windowType && isA && windowResize)
++    {
++        void* const window = getToplevel(resize.handle);
++        if (window != nullptr && window != resize.handle && isA(window, windowType()))
++        {
++            Allocation editor{}, outer{};
++            getAllocation(resize.handle, &editor);
++            getAllocation(window, &outer);
++            if (editor.width > 1 && editor.height > 1 && outer.width >= editor.width && outer.height >= editor.height)
++                windowResize(window, width + outer.width - editor.width, height + outer.height - editor.height);
++        }
++    }
++    dlclose(library);
++}
++#endif
++
+ class UiLv2
+ {
+ public:
+@@ -89,6 +136,7 @@ public:
+           fUiPortMap(getLv2Feature<LV2UI_Port_Map>(features, LV2_UI__portMap)),
+           fUiRequestValue(getLv2Feature<LV2UI_Request_Value>(features, LV2_UI__requestValue)),
+           fUiTouch(getLv2Feature<LV2UI_Touch>(features, LV2_UI__touch)),
++          fUiResize(winId != 0 ? getLv2Feature<LV2UI_Resize>(features, LV2_UI__resize) : nullptr),
+           fController(controller),
+           fWriteFunction(writeFunc),
+           fURIDs(uridMap),
+@@ -302,6 +350,7 @@ private:
+     const LV2UI_Port_Map*      const fUiPortMap;
+     const LV2UI_Request_Value* const fUiRequestValue;
+     const LV2UI_Touch*         const fUiTouch;
++    const LV2UI_Resize*        const fUiResize;
+ 
+     // LV2 UI stuff
+     const LV2UI_Controller     fController;
+@@ -379,6 +428,19 @@ private:
+         fWriteFunction(fController, rindex, sizeof(float), 0, &value);
+     }
+ 
++    static void setSizeCallback(void* const ptr, const uint width, const uint height)
++    {
++        UiLv2& ui = *static_cast<UiLv2*>(ptr);
++        if (ui.fUiResize != nullptr && ui.fUiResize->ui_resize != nullptr)
++        {
++            ui.fUiResize->ui_resize(ui.fUiResize->handle, width, height);
++           #if defined(DISTRHO_OS_LINUX) && defined(HAVE_X11)
++            resizeSuilWindow(*ui.fUiResize, width, height);
++           #endif
++        }
++        ui.fUI.setWindowSizeFromHost(width, height);
++    }
++
+     static void setParameterCallback(void* const ptr, const uint32_t rindex, const float value)
+     {
+         static_cast<UiLv2*>(ptr)->setParameterValue(rindex, value);
+diff --git a/distrho/src/DistrhoUIPrivateData.hpp b/distrho/src/DistrhoUIPrivateData.hpp
+index 108e76b6..d6672051 100644
+--- a/distrho/src/DistrhoUIPrivateData.hpp
++++ b/distrho/src/DistrhoUIPrivateData.hpp
+@@ -48,7 +48,7 @@
+ # define DISTRHO_UI_USES_SCHEDULED_REPAINTS 0
+ #endif
+ 
+-#if defined(DISTRHO_PLUGIN_TARGET_CLAP) || defined(DISTRHO_PLUGIN_TARGET_VST3)
++#if defined(DISTRHO_PLUGIN_TARGET_CLAP) || defined(DISTRHO_PLUGIN_TARGET_VST3) || defined(DISTRHO_PLUGIN_TARGET_LV2)
+ # define DISTRHO_UI_USES_SIZE_REQUEST 1
+ #else
+ # define DISTRHO_UI_USES_SIZE_REQUEST 0

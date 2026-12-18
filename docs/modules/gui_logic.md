@@ -340,7 +340,7 @@ Down arrow loads next program
 Ask before loading banks/libraries
 Support MIDI Program Change             per instance, on for a new one (issue #40)
 ------------------------------------
-MTS-ESP                             >   Enable, - , Correct SQ-80 per-key pitch offsets
+Alternative Tunings                 >   Load Scala or KBM file, Enable MTS-ESP, checked loaded filename entry, -, Correct SQ-80 per-key pitch offsets
 ------------------------------------
 Zoom                                >
 ```
@@ -350,7 +350,7 @@ reach for; it is a cut of this instance's output only, by a whole power of two. 
 the emulation group: how many voices there are, then what happens when they run out, then the
 rest of the emulation. The original's "Mouse position is restored after..." submenu and its separate
 "Right click on display -> scroll page" item are one `Mouse` submenu, with the children reworded
-because the originals only read correctly under the old parent's phrasing. `MTS-ESP` carries the
+because the originals only read correctly under the old parent's phrasing. `Alternative Tunings` carries the
 checkmark of its own `Enable` child, so the state shows without opening the submenu.
 `Support MIDI Program Change` sits with the load prompt rather than in a group of its own,
 both deciding what may replace the edit buffer without being asked; which controller picks the

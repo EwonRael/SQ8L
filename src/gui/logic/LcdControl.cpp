@@ -619,7 +619,10 @@ void LcdController::writeParam(const LcdParam& p, int v) {  // FUN_0045b3a4
     if (!sp.editor) return;
     const int idx = sp.editBufferIndex(p);
     if (p.fmt == Fmt::EnvT4Division && v >= kSyncDivisions) v = (v - kSyncDivisions) | 0x40;
-    if (uint32_t(idx) < uint32_t(kNumParams)) eb_->setParamValue(idx, v);
+    if (uint32_t(idx) >= uint32_t(kNumParams)) return;
+    const int previous = eb_->param(idx);
+    eb_->setParamValue(idx, v);
+    if (listener_) listener_->lcdParameterEdited(idx, previous, eb_->param(idx));
 }
 
 int LcdController::currentValue(int param) const {  // FUN_0045b538

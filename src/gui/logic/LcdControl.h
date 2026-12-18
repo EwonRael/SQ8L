@@ -105,6 +105,7 @@ public:
     virtual void lcdSaveMouse() = 0;                             // +0x58 (FUN_00483a5c)
     virtual void lcdRestoreMouse() = 0;                          // +0x60 (FUN_00483a84)
     virtual void lcdScrollArrows(bool down, bool up) = 0;        // +0x68 (LAB_00484908)
+    virtual void lcdParameterEdited(int, int, int) {}
     virtual void lcdParamChanged(int page, int param) = 0;       // param +0x58 (FUN_0048489c)
     virtual void lcdShowPopup(const struct LcdPopup& popup) = 0; // TPopupMenu(+0x80).Popup
 };

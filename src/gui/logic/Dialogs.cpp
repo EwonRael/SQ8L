@@ -195,7 +195,7 @@ std::vector<std::string> modulationUsage(const Program& p) {  // FUN_0047cb80
         size_t k = 1;
         while (s[k - 1] == ' ' && !(int(s.size()) <= int(k))) k++;
         if (k > 1) s = s.substr(k - 1);
-        s += "   ->   ";
+        s += u8"   →   ";
         for (int d = 0; d < 0x2f; d++) {
             if (bits[src] & (uint64_t(1) << d)) {
                 s += kDestNames[d];
@@ -221,11 +221,12 @@ std::vector<std::string> modulationUsage(const Program& p) {  // FUN_0047cb80
 std::string aboutText() {
   static const char *const kLines[] =
   {
-    "SQ8L",
-    kVersion,  // (port) the version of this build, see SQ8LVersion.h
+    "This is a 64-bit reimplementation of the SQ8L plugin",
+    kDisplayVersion,
     "",
-    "(c) 2006-2008 Siegfried Kullmann",
-    "(c) 2026-20xx Claudio Tassitano, Mario Kruselj & other GitHub contributors",
+    "\xA9 2006-2008 Siegfried Kullmann",
+    "\xA9 2026 Claudio Tassitano, Mario Kruselj & other GitHub contributors",
+    "\xA9 2026 Owen Earl",
     "",
     "Thanks to Rainer Buchty for SQ-80 resources, measurements and expertise!",
     "",
