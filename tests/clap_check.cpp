@@ -197,6 +197,22 @@ std::vector<char> saveState(const clap_plugin_t* const plugin) {
     return out;
 }
 
+bool loadState(const clap_plugin_t* plugin, const std::vector<char>& bytes) {
+    const auto* state = static_cast<const clap_plugin_state_t*>(plugin->get_extension(plugin, CLAP_EXT_STATE));
+    if (!state) return false;
+    clap_istream_t stream = {};
+    struct Context { const std::vector<char>& bytes; size_t offset = 0; } context{bytes};
+    stream.ctx = &context;
+    stream.read = [](const clap_istream_t* s, void* buffer, uint64_t size) -> int64_t {
+        auto& ctx = *static_cast<Context*>(s->ctx);
+        const size_t count = std::min<uint64_t>(size, ctx.bytes.size() - ctx.offset);
+        std::memcpy(buffer, ctx.bytes.data() + ctx.offset, count);
+        ctx.offset += count;
+        return static_cast<int64_t>(count);
+    };
+    return state->load(plugin, &stream);
+}
+
 bool stateHas(const std::vector<char>& state, const std::string& needle) {
     return std::search(state.begin(), state.end(), needle.begin(), needle.end()) != state.end();
 }
@@ -419,6 +435,37 @@ int main(int argc, char** argv) {
         check(host.errors == 1, "and the host hears why");
         check(!presetLoad->from_location(plugin, CLAP_PRESET_DISCOVERY_LOCATION_FILE, "some.preset", nullptr),
               "a file location is refused");
+    }
+
+    std::printf("Scala preset restoration\n");
+    const auto untuned = saveState(plugin);
+    const std::string scalaKey("scalatuning\0", 12);
+    const auto key = std::search(untuned.begin(), untuned.end(), scalaKey.begin(), scalaKey.end());
+    check(key != untuned.end(), "Scala state key is present");
+    if (key != untuned.end()) {
+        const auto value = key + scalaKey.size();
+        const auto end = std::find(value, untuned.end(), '\0');
+        check(std::string(value, end) == "000000", "untuned state explicitly records disabled Scala tuning");
+        const char payload[] = "whole-tone.scl\0\0" "Whole tone scale\n6\n200.0\n400.0\n600.0\n800.0\n1000.0\n2/1\n\0";
+        std::string hex;
+        for (unsigned char c : std::string(payload, sizeof(payload) - 1)) {
+            hex += "0123456789abcdef"[c >> 4];
+            hex += "0123456789abcdef"[c & 15];
+        }
+        auto tuned = untuned;
+        tuned.erase(tuned.begin() + (value - untuned.begin()), tuned.begin() + (end - untuned.begin()));
+        tuned.insert(tuned.begin() + (value - untuned.begin()), hex.begin(), hex.end());
+        auto legacy = untuned;
+        legacy.erase(legacy.begin() + (key - untuned.begin()), legacy.begin() + (end - untuned.begin()) + 1);
+        auto empty = untuned;
+        empty.erase(empty.begin() + (value - untuned.begin()), empty.begin() + (end - untuned.begin()));
+        const std::array<const std::vector<char>*, 3> presets{&untuned, &legacy, &empty};
+        for (const auto* preset : presets) {
+            check(loadState(plugin, tuned) && stateHas(saveState(plugin), scalaKey + hex),
+                  "tuned preset restores its Scala data");
+            check(loadState(plugin, *preset) && stateHas(saveState(plugin), scalaKey + "000000"),
+                  "untuned preset clears the previous Scala data");
+        }
     }
 
     std::printf("patch automation\n");

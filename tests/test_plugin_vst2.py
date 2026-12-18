@@ -142,9 +142,17 @@ def check_scala_chunk(original_chunk):
     restored.close()
     baseline.close()
 
+    # Restore an untuned preset into a tuned instance before the next note.
+    switched = Port()
+    switched.set_chunk(saved)
+    switched.set_chunk(original_chunk)
+    cleared_audio, _ = switched.render(notes)
+    switched.close()
+
     ok = (saved[0x23b:] == trailer and recalled == saved and cleared == legacy_saved
           and np.any(native_audio) and np.any(tuned_audio)
-          and not np.array_equal(tuned_audio, native_audio))
+          and not np.array_equal(tuned_audio, native_audio)
+          and np.array_equal(cleared_audio, native_audio))
     print(f"VST2 Scala round trip and legacy chunk restore: {'PASS' if ok else 'FAIL'}")
     return ok
 

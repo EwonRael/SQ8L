@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 project(sq8l VERSION 1.0.0 LANGUAGES C CXX)
-set(SQ8L_DISPLAY_SUFFIX "-gamma.2")
+set(SQ8L_DISPLAY_SUFFIX "-gamma.3")
 if(APPLE)
   enable_language(OBJC OBJCXX)
 endif()

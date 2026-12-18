@@ -43,6 +43,8 @@ std::vector<uint8_t> fromHex(const char* s) {
 
 // Versioned trailer written only when a VST2 instance has a local tuning.
 constexpr uint8_t kScalaTrailer[] = {'S', 'Q', '8', 'L', 'S', 'C', 'L', 1};
+// Three empty, NUL-terminated Scala fields, encoded as hex.
+constexpr const char* kNoScalaState = "000000";
 
 std::vector<uint8_t> scalaBytes(const sq8l::ScalaTuning& scala) {
     std::vector<uint8_t> bytes;
@@ -209,7 +211,7 @@ void SQ8LPlugin::initState(uint32_t index, State& state) {
         state.hints = kStateIsOnlyForDSP;
     } else if (index == 1) {
         state.key = "scalatuning";
-        state.defaultValue = "";
+        state.defaultValue = kNoScalaState;
         state.label = "Scala tuning";
         state.hints = kStateIsOnlyForDSP;
     }
@@ -228,8 +230,8 @@ String SQ8LPlugin::getState(const char* key) const {
         }
         return toHex(bytes);
     }
-    if (std::strcmp(key, "scalatuning") == 0 && !rawVst2State_ && hasScalaTuning())
-        return toHex(scalaBytes(scala_));
+    if (std::strcmp(key, "scalatuning") == 0 && !rawVst2State_)
+        return hasScalaTuning() ? toHex(scalaBytes(scala_)) : String(kNoScalaState);
     return String();
 }
 
@@ -264,7 +266,10 @@ void SQ8LPlugin::setState(const char* key, const char* value) {
         }
 
         std::lock_guard<std::recursive_mutex> lock(mutex_);
-        if (synth_.setChunk(bytes.data(), patchSize) == 0 && rawVst2State_)
+        // A legacy CLAP preset may omit the Scala state altogether. DPF restores
+        // editbuffer before scalatuning in CLAP, so start with no local tuning.
+        if (synth_.setChunk(bytes.data(), patchSize) == 0 &&
+            (rawVst2State_ || std::strcmp(getPluginFormatName(), "CLAP") == 0))
             scala_ = std::move(restored);
     }
 }
